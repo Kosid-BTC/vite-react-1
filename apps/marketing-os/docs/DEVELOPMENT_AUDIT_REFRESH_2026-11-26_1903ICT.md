@@ -1,6 +1,6 @@
 # CEO AI Thailand Marketing OS — Development Audit Refresh
-**Observed:** 2026-11-26, approximately 19:03 ICT  
-**Scope:** GitHub PRs #24/#23, Supabase Development catalog-only metadata and Security Advisor, Vercel authoritative-project metadata/deployment lookup.  
+**Observed:** 2026-11-26, approximately 19:03 ICT\
+**Scope:** GitHub PRs #24/#23, Supabase Development catalog-only metadata and Security Advisor, Vercel authoritative-project metadata/deployment lookup.\
 **Disposition:** DRAFT / DEVELOPMENT ONLY. Cross-project application-data Read OFF. Production LOCKED.
 
 ## GitHub
