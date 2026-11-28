@@ -1,7 +1,7 @@
 # CEO AI Thailand Marketing OS — Latest Development Audit
 
-**Observed date:** 2026-11-26 (latest connector snapshot)  
-**Scope:** GitHub exact-head CI, Supabase Development branch/catalog/security metadata, and authoritative Vercel deployment lookup.  
+**Observed date:** 2026-11-26 (latest connector snapshot)\
+**Scope:** GitHub exact-head CI, Supabase Development branch/catalog/security metadata, and authoritative Vercel deployment lookup.\
 **Disposition:** Development-only. Cross-project application-data Read OFF. Production LOCKED. No database or deployment mutation.
 
 ## GitHub
