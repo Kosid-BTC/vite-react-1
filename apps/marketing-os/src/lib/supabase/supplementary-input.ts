@@ -5,12 +5,13 @@
  */
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function hasExplicitWorkspaceIds(input: unknown): boolean {
-  if (input === null || typeof input !== 'object' || Array.isArray(input)) {
-    return false;
-  }
+const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
+export function hasExplicitWorkspaceIds(input: unknown): boolean {
   try {
+    if (input === null || typeof input !== 'object' || Array.isArray(input)) {
+      return false;
+    }
     // Read descriptors instead of properties so accessor getters are never
     // invoked. Proxy descriptor traps may throw; fail closed in that case.
     const primaryDescriptor = Object.getOwnPropertyDescriptor(input, 'primaryWorkspaceId');
@@ -31,8 +32,10 @@ export function hasExplicitWorkspaceIds(input: unknown): boolean {
     return (
       typeof primaryWorkspaceId === 'string' &&
       UUID_PATTERN.test(primaryWorkspaceId) &&
+      primaryWorkspaceId !== NIL_UUID &&
       typeof targetWorkspaceId === 'string' &&
-      UUID_PATTERN.test(targetWorkspaceId)
+      UUID_PATTERN.test(targetWorkspaceId) &&
+      targetWorkspaceId !== NIL_UUID
     );
   } catch {
     // Validation must not throw for hostile runtime objects.
