@@ -5,13 +5,14 @@ on:
     branches:
       - feat/marketing-os-approved-ui-v4
       - fix/marketing-os-release-gates-v5
+      - feat/marketing-os-conversion-intelligence
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: marketing-os-approved-ui-v4-full-gate
+  group: marketing-os-approved-ui-v4-full-gate-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -95,6 +96,10 @@ jobs:
       - name: Auth recovery verification
         working-directory: apps/marketing-os
         run: npm run test:auth-recovery
+      - name: Conversion intelligence regression
+        if: github.ref == 'refs/heads/feat/marketing-os-conversion-intelligence'
+        working-directory: apps/marketing-os
+        run: npm run test:conversion-intelligence
       - name: Typecheck
         working-directory: apps/marketing-os
         run: npm run typecheck
