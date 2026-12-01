@@ -154,3 +154,7 @@ assert.equal(build(mapping, null as unknown as MarketingSignal[]), null, 'malfor
 assert.equal(build(mapping, [null as unknown as MarketingSignal])?.signals.length, 0, 'null signal row is excluded without throwing');
 assert.equal(build(mapping, [{ ...signal, evidence: null } as unknown as MarketingSignal])?.signals.length, 0, 'null evidence object is excluded without throwing');
 console.log('PASS: CEO Back Office contract checks (dual owner evidence, expiry/revocation, audience, provenance)');
+
+const nilWorkspaceId = '00000000-0000-0000-0000-000000000000';
+assert.equal(build({ ...mapping, primary: { ...mapping.primary, workspaceId: nilWorkspaceId } }, [signal], audience, nilWorkspaceId), null, 'nil primary UUID must fail closed even with matching evidence');
+assert.equal(build({ ...mapping, supplementary: { ...mapping.supplementary, workspaceId: nilWorkspaceId } }, [signal], audience, primaryWorkspaceId, nilWorkspaceId), null, 'nil supplementary UUID must fail closed even with matching evidence');
