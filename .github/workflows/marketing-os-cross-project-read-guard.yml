@@ -35,6 +35,8 @@ jobs:
         run: npx tsx scripts/verify-explicit-workspace-own-properties.ts
       - name: Exercise supplementary adapter fail-closed path
         run: npx tsx scripts/verify-supplementary-adapter-runtime.ts
+      - name: Verify CEO Back Office contract regression (offline)
+        run: npm run test:ceo-backoffice-contract
       - name: Verify approved UX/UI V4 source contract
         run: npm run test:approved-ui
       - name: Typecheck Marketing OS
