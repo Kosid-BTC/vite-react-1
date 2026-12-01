@@ -106,7 +106,8 @@ const isNonBlank = (value: unknown): value is string =>
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isWorkspaceUuid = (value: unknown): value is string =>
-  typeof value === 'string' && UUID_PATTERN.test(value);
+  typeof value === 'string' && UUID_PATTERN.test(value)
+    && value !== '00000000-0000-0000-0000-000000000000';
 
 const isAudienceContext = (value: unknown): value is AudienceContext => {
   if (!value || typeof value !== 'object') return false;
