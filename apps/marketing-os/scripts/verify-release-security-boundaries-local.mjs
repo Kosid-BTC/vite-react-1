@@ -6,11 +6,24 @@ if (!url || !anonKey || !serviceKey) {
   throw new Error('Missing local Supabase environment; verifier fails closed');
 }
 
+// Enforce the local-only boundary in the verifier itself, not just its CI caller.
+// This script creates test users and workspaces using a service credential.
+const localTarget = new URL(url);
+if (
+  localTarget.protocol !== 'http:' ||
+  !['127.0.0.1', 'localhost', '[::1]'].includes(localTarget.hostname) ||
+  localTarget.username || localTarget.password ||
+  localTarget.pathname !== '/' || localTarget.search || localTarget.hash
+) {
+  throw new Error('Refusing non-local Supabase security verification');
+}
+
 const testPassword = 'Local-Release-Security-2026!';
 const runId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
 async function request(path, { method = 'GET', token, apikey = anonKey, body } = {}) {
-  const response = await fetch(`${url}${path}`, {
+  const response = await fetch(`${localTarget.origin}${path}`, {
+    redirect: 'error',
     method,
     headers: {
       apikey,
