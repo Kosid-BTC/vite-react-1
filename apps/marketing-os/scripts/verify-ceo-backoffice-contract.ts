@@ -153,8 +153,15 @@ assert.equal(build(mapping, invalid)?.signals.length, 0, 'invalid evidence, valu
 assert.equal(build(mapping, null as unknown as MarketingSignal[]), null, 'malformed signals collection fails closed');
 assert.equal(build(mapping, [null as unknown as MarketingSignal])?.signals.length, 0, 'null signal row is excluded without throwing');
 assert.equal(build(mapping, [{ ...signal, evidence: null } as unknown as MarketingSignal])?.signals.length, 0, 'null evidence object is excluded without throwing');
-console.log('PASS: CEO Back Office contract checks (dual owner evidence, expiry/revocation, audience, provenance)');
+
 
 const nilWorkspaceId = '00000000-0000-0000-0000-000000000000';
 assert.equal(build({ ...mapping, primary: { ...mapping.primary, workspaceId: nilWorkspaceId } }, [signal], audience, nilWorkspaceId), null, 'nil primary UUID must fail closed even with matching evidence');
 assert.equal(build({ ...mapping, supplementary: { ...mapping.supplementary, workspaceId: nilWorkspaceId } }, [signal], audience, primaryWorkspaceId, nilWorkspaceId), null, 'nil supplementary UUID must fail closed even with matching evidence');
+
+assert.equal(buildMarketingIntelligenceSnapshot(Object.create(validInput)), null, 'inherited envelope rejected');
+assert.equal(build(Object.create(mapping)), null, 'inherited mapping rejected');
+assert.equal(build({ ...mapping, primary: Object.create(mapping.primary) }), null, 'inherited owner evidence rejected');
+assert.equal(buildMarketingIntelligenceSnapshot({ ...validInput, get mapping() { throw new Error('getter must not run'); } }), null, 'accessor rejected');
+assert.equal(build(mapping, [Object.create(signal)])?.signals.length, 0, 'inherited signal rejected');
+console.log('PASS: CEO Back Office contract checks (dual owner evidence, expiry/revocation, audience, provenance)');
