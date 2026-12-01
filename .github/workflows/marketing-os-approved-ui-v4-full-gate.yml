@@ -199,6 +199,18 @@ jobs:
           export SUPABASE_ANON_KEY="$ANON_KEY"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
           node apps/marketing-os/scripts/verify-trusted-evidence-local.mjs
+      - name: Release security boundary and inventory qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(npx --yes supabase@2.40.0 status -o env)"
+          export SUPABASE_URL="$API_URL"
+          export SUPABASE_ANON_KEY="$ANON_KEY"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          node -e 'const u = new URL(process.env.SUPABASE_URL); if (u.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(u.hostname) || u.username || u.password) throw new Error("Refusing non-local Supabase security verification");'
+          cd apps/marketing-os
+          npm run test:release-security-boundaries
+          RELEASE_SECURITY_BOUNDARIES=PASS npm run test:release-security
       - name: Stop disposable local Supabase
         if: always()
         run: npx --yes supabase@2.40.0 stop --no-backup
