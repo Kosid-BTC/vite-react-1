@@ -38,6 +38,13 @@ for (const token of [
   'Business Genome',
   'MIT 24 Steps',
   'No Production promotion',
+  '0D291464-3F4B-4AD2-B7BE-C5409EC56B4F(6).jpeg',
+  '4C6D6E63-535F-4E43-BD88-FD10F31624DC(4).jpeg',
+  'Desktop 1536x1024',
+  'Mobile 390x844',
+  'Vercel READY alone is insufficient',
+  'all post-deploy gates pass',
+  'visual fidelity never justifies fabricated data',
 ]) requireText(contract, token, 'contract');
 
 for (const token of [
