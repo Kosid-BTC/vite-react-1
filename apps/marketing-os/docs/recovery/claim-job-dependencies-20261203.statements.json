@@ -1,0 +1,120 @@
+{
+  "status": "RECOVERED_SOURCE_ONLY_NOT_ACTIVE_MIGRATION",
+  "source": "Owner-authorized Marketing Development Recovery Sandbox tdcamkqnwyktowedxhhi, schema_migrations; definitions only; no account records queried",
+  "baseline_sha": "99624622e07eaee62e279dfade27b823bfd87d83",
+  "failed_ci_run": 46977878020,
+  "defect": "claim_job missing in disposable local migration replay; dependencies must be reconciled before activation",
+  "limitations": [
+    "Historical organization model is distinct from current workspace model. Do not create organization/member data or access website user/auth records.",
+    "Historical blanket grant/revoke statements intentionally excluded; no automatic replay or database writes authorized by this archive.",
+    "Historical helper grants differ from current sandbox ACLs; do not restore them without effective privilege and tenant qualification.",
+    "Existing jobs source is 20260816090200_jobs.statements.json. Backup integrity, full restore manifest, rollback and security gates remain required."
+  ],
+  "migrations": [
+    {
+      "version": "20260816090000",
+      "name": "init_org_rls",
+      "original_statement_count": 17,
+      "statements": [
+        {
+          "n": 1,
+          "statement": "-- องค์กร สมาชิก และ helper สำหรับ RLS\r\n-- helper ทุกตัวเป็น security definer + set search_path = public\r\n-- เพื่อให้ policy เรียกได้โดยไม่วน RLS กลับมาที่ org_members\r\n\r\ncreate extension if not exists pgcrypto"
+        },
+        {
+          "n": 2,
+          "statement": "create type org_role as enum ('owner', 'admin', 'editor', 'viewer')"
+        },
+        {
+          "n": 3,
+          "statement": "create table organizations (\r\n  id uuid primary key default gen_random_uuid(),\r\n  name text not null,\r\n  slug text not null unique,\r\n  -- เครดิตคงเหลือ ตัดผ่าน rpc consume_credits เท่านั้น (ห้าม update ตรง ๆ)\r\n  credits integer not null default 0 check (credits >= 0),\r\n  created_at timestamptz not null default now()\r\n)"
+        },
+        {
+          "n": 4,
+          "statement": "create table org_members (\r\n  org_id uuid not null references organizations (id) on delete cascade,\r\n  user_id uuid not null references auth.users (id) on delete cascade,\r\n  role org_role not null default 'viewer',\r\n  created_at timestamptz not null default now(),\r\n  primary key (org_id, user_id)\r\n)"
+        },
+        {
+          "n": 5,
+          "statement": "create index org_members_user_idx on org_members (user_id)"
+        },
+        {
+          "n": 6,
+          "statement": "-- ── helper ────────────────────────────────────────────────────────────────\r\n-- security definer = ข้าม RLS ของ org_members ทำให้ policy ที่เรียก helper\r\n-- ไม่วนกลับมาเช็ค policy ของ org_members อีกรอบ\r\ncreate function is_org_member(p_org_id uuid) returns boolean\r\nlanguage sql\r\nsecurity definer\r\nstable\r\nset search_path = public\r\nas $$\r\n  select exists (\r\n    select 1\r\n      from org_members m\r\n     where m.org_id = p_org_id\r\n       and m.user_id = (select auth.uid())\r\n  );\r\n$$"
+        },
+        {
+          "n": 7,
+          "statement": "create function has_org_role(p_org_id uuid, p_roles org_role[]) returns boolean\r\nlanguage sql\r\nsecurity definer\r\nstable\r\nset search_path = public\r\nas $$\r\n  select exists (\r\n    select 1\r\n      from org_members m\r\n     where m.org_id = p_org_id\r\n       and m.user_id = (select auth.uid())\r\n       and m.role = any (p_roles)\r\n  );\r\n$$"
+        },
+        {
+          "n": 8,
+          "statement": "-- ผู้เรียกที่เป็น service role ข้ามการตรวจสมาชิกได้ (worker / route handler)\r\ncreate function is_service_role() returns boolean\r\nlanguage sql\r\nsecurity definer\r\nstable\r\nset search_path = public\r\nas $$\r\n  select coalesce(current_setting('request.jwt.claim.role', true), '') = 'service_role'\r\n      or coalesce((current_setting('request.jwt.claims', true))::jsonb ->> 'role', '') = 'service_role';\r\n$$"
+        },
+        {
+          "n": 9,
+          "statement": "-- ต้อง revoke จาก public ด้วย ไม่ใช่แค่ anon/authenticated\r\n-- เพราะ Postgres ให้ EXECUTE กับ PUBLIC เป็นค่าเริ่มต้นของทุกฟังก์ชัน\r\nrevoke execute on function is_service_role() from public"
+        },
+        {
+          "n": 10,
+          "statement": "-- ── RLS ───────────────────────────────────────────────────────────────────\r\nalter table organizations enable row level security"
+        },
+        {
+          "n": 11,
+          "statement": "alter table org_members enable row level security"
+        },
+        {
+          "n": 12,
+          "statement": "create policy organizations_select on organizations\r\n  for select to authenticated\r\n  using (is_org_member(id))"
+        },
+        {
+          "n": 13,
+          "statement": "-- แก้ชื่อ/สลัก ได้เฉพาะ owner/admin · คอลัมน์ credits คุมด้วย trigger ด้านล่าง\r\ncreate policy organizations_update on organizations\r\n  for update to authenticated\r\n  using (has_org_role(id, array['owner', 'admin']::org_role[]))\r\n  with check (has_org_role(id, array['owner', 'admin']::org_role[]))"
+        },
+        {
+          "n": 14,
+          "statement": "create policy org_members_select on org_members\r\n  for select to authenticated\r\n  using (is_org_member(org_id))"
+        },
+        {
+          "n": 15,
+          "statement": "create policy org_members_write on org_members\r\n  for all to authenticated\r\n  using (has_org_role(org_id, array['owner', 'admin']::org_role[]))\r\n  with check (has_org_role(org_id, array['owner', 'admin']::org_role[]))"
+        },
+        {
+          "n": 16,
+          "statement": "-- กันการแก้ credits ผ่าน update ตรง ๆ แม้ผู้ใช้จะเป็น owner หรือ service role\r\n-- ทางเดียวที่แก้ได้คือ rpc consume_credits / grant_credits ซึ่งจะตั้งธง\r\n-- app.credits_rpc ไว้ชั่วคราวภายใน transaction ของตัวเองก่อน update\r\ncreate function guard_org_credits() returns trigger\r\nlanguage plpgsql\r\nsecurity definer\r\nset search_path = public\r\nas $$\r\nbegin\r\n  if new.credits is distinct from old.credits\r\n     and coalesce(current_setting('app.credits_rpc', true), '') <> 'on' then\r\n    raise exception 'ห้ามแก้ credits ตรง ๆ ให้ใช้ rpc consume_credits หรือ grant_credits';\r\n  end if;\r\n  return new;\r\nend;\r\n$$"
+        },
+        {
+          "n": 17,
+          "statement": "create trigger organizations_guard_credits\r\n  before update on organizations\r\n  for each row execute function guard_org_credits()"
+        }
+      ]
+    },
+    {
+      "version": "20260816090100",
+      "name": "content",
+      "original_statement_count": 24,
+      "statements": [
+        {
+          "n": 22,
+          "statement": "create function touch_updated_at() returns trigger\r\nlanguage plpgsql\r\nsecurity definer\r\nset search_path = public\r\nas $$\r\nbegin\r\n  new.updated_at = now();\r\n  return new;\r\nend;\r\n$$"
+        }
+      ]
+    },
+    {
+      "version": "20260819100000",
+      "name": "harden_function_grants",
+      "original_statement_count": 19,
+      "statements": [
+        {
+          "n": 3,
+          "statement": "-- ── ⚠️ ตัวช่วยของ RLS ต้องคงสิทธิ์ไว้ ห้ามถอน ────────────────────────\r\n--\r\n-- policy ของทุกตารางเรียกสามตัวนี้ และ Postgres ประเมิน policy ด้วยสิทธิ์\r\n-- ของ \"ผู้เรียก\" ไม่ใช่เจ้าของตาราง ถอน EXECUTE ออกเมื่อไร ผู้ใช้ที่ล็อกอิน\r\n-- จะอ่านตารางอะไรไม่ได้เลยทั้งระบบ (ทดสอบแล้ว: permission denied for function has_org_role)\r\n--\r\n-- ปลอดภัยที่จะเปิด: ทั้งสามตัวตอบเรื่องของ \"ผู้เรียกเอง\" เท่านั้น\r\n-- ไม่เปิดเผยข้อมูลขององค์กรหรือของคนอื่น\r\ngrant execute on function is_org_member (uuid) to anon, authenticated, service_role"
+        },
+        {
+          "n": 4,
+          "statement": "grant execute on function has_org_role (uuid, org_role[]) to anon, authenticated, service_role"
+        },
+        {
+          "n": 5,
+          "statement": "grant execute on function is_service_role () to anon, authenticated, service_role"
+        }
+      ]
+    }
+  ]
+}
