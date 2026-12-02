@@ -5,13 +5,14 @@ on:
     branches:
       - feat/marketing-os-approved-ui-v4
       - fix/marketing-os-release-gates-v5
+      - fix/marketing-os-p0-locked-evidence-guard
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: marketing-os-approved-ui-v4-full-gate
+  group: marketing-os-approved-ui-v4-full-gate-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -36,6 +37,9 @@ jobs:
         with:
           node-version: '20'
           cache: npm
+      - name: Offline Preview target regression (no credentials or network)
+        working-directory: apps/marketing-os
+        run: node scripts/verify-preview-target-config.mjs
       - name: Install root dependencies
         run: npm ci
       - name: Root regression suite
@@ -47,6 +51,9 @@ jobs:
       - name: Install Marketing OS dependencies
         working-directory: apps/marketing-os
         run: npm ci --no-audit --no-fund
+      - name: Preview runtime denial regression (mock-only)
+        working-directory: apps/marketing-os
+        run: node scripts/verify-preview-runtime-denial.mjs
       - name: Approved UX/UI V4 structural parity contract
         working-directory: apps/marketing-os
         run: npm run test:approved-ui
@@ -198,6 +205,18 @@ jobs:
           export SUPABASE_ANON_KEY="$ANON_KEY"
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
           node apps/marketing-os/scripts/verify-trusted-evidence-local.mjs
+      - name: Release security boundary and inventory qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          eval "$(npx --yes supabase@2.40.0 status -o env)"
+          export SUPABASE_URL="$API_URL"
+          export SUPABASE_ANON_KEY="$ANON_KEY"
+          export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
+          node -e 'const u = new URL(process.env.SUPABASE_URL); if (u.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(u.hostname) || u.username || u.password) throw new Error("Refusing non-local Supabase security verification");'
+          cd apps/marketing-os
+          npm run test:release-security-boundaries
+          RELEASE_SECURITY_BOUNDARIES=PASS npm run test:release-security
       - name: Stop disposable local Supabase
         if: always()
         run: npx --yes supabase@2.40.0 stop --no-backup

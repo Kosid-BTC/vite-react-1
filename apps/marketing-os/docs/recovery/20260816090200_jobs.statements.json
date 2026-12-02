@@ -1,0 +1,76 @@
+{
+  "version": "20260816090200",
+  "name": "jobs",
+  "source": "owner-authorized Marketing Development Recovery Sandbox migration history",
+  "status": "RECOVERED_SOURCE_ONLY_NOT_ACTIVE_MIGRATION",
+  "statements": [
+    {
+      "n": 1,
+      "statement": "-- คิวงานสำหรับ worker\r\n-- กติกา: worker ดึงงานผ่าน claim_job (FOR UPDATE SKIP LOCKED) เท่านั้น\r\n--        และต้องปิดงานด้วย complete_job เสมอ แม้ handler จะ throw\r\n\r\ncreate type job_status as enum ('queued', 'claimed', 'done', 'failed', 'dead')"
+    },
+    {
+      "n": 2,
+      "statement": "create table jobs (\r\n  id uuid primary key default gen_random_uuid(),\r\n  org_id uuid not null references organizations (id) on delete cascade,\r\n  -- 'script_generate' | 'video_render' | 'youtube_upload' | 'metrics_sync'\r\n  kind text not null,\r\n  payload jsonb not null default '{}'::jsonb,\r\n  status job_status not null default 'queued',\r\n  attempts integer not null default 0,\r\n  max_attempts integer not null default 3,\r\n  run_after timestamptz not null default now(),\r\n  claimed_at timestamptz,\r\n  claimed_by text,\r\n  last_error text,\r\n  created_at timestamptz not null default now(),\r\n  updated_at timestamptz not null default now()\r\n)"
+    },
+    {
+      "n": 3,
+      "statement": "-- index สำหรับการดึงงาน: แคบเฉพาะงานที่ยังรอคิว\r\n-- แยกสองตัวเพราะ claim_job เรียกได้ทั้งแบบระบุ kind และแบบไม่ระบุ (worker ทั่วไป)\r\ncreate index jobs_pickup_idx on jobs (run_after) where status = 'queued'"
+    },
+    {
+      "n": 4,
+      "statement": "create index jobs_pickup_kind_idx on jobs (kind, run_after) where status = 'queued'"
+    },
+    {
+      "n": 5,
+      "statement": "create index jobs_org_idx on jobs (org_id, created_at desc)"
+    },
+    {
+      "n": 6,
+      "statement": "create trigger jobs_touch before update on jobs\r\n  for each row execute function touch_updated_at()"
+    },
+    {
+      "n": 7,
+      "statement": "alter table jobs enable row level security"
+    },
+    {
+      "n": 8,
+      "statement": "-- ผู้ใช้ดูสถานะงานขององค์กรตัวเองได้ แต่เขียนไม่ได้\r\n-- การสร้างงานต้องผ่าน enqueue_job (ซึ่งตัดเครดิตให้ในทีเดียว)\r\ncreate policy jobs_select on jobs\r\n  for select to authenticated\r\n  using (is_org_member(org_id))"
+    },
+    {
+      "n": 9,
+      "statement": "-- ── ดึงงาน ────────────────────────────────────────────────────────────────\r\n-- SKIP LOCKED ทำให้ worker หลายตัวดึงพร้อมกันได้โดยไม่ชนกัน\r\ncreate function claim_job(p_worker_id text, p_kinds text[] default null)\r\nreturns jobs\r\nlanguage plpgsql\r\nsecurity definer\r\nset search_path = public\r\nas $$\r\ndeclare\r\n  v_job jobs;\r\nbegin\r\n  -- กันไว้อีกชั้นเผื่อ grant เพี้ยน — คิวงานเป็นของ worker เท่านั้น\r\n  if not is_service_role() then\r\n    raise exception 'ดึงงานได้จากฝั่ง server เท่านั้น';\r\n  end if;\r\n\r\n  select *\r\n    into v_job\r\n    from jobs\r\n   where status = 'queued'\r\n     and run_after <= now()\r\n     and (p_kinds is null or kind = any (p_kinds))\r\n   order by run_after asc\r\n   for update skip locked\r\n   limit 1;\r\n\r\n  if not found then\r\n    return null;\r\n  end if;\r\n\r\n  update jobs\r\n     set status = 'claimed',\r\n         attempts = attempts + 1,\r\n         claimed_at = now(),\r\n         claimed_by = p_worker_id\r\n   where id = v_job.id\r\n  returning * into v_job;\r\n\r\n  return v_job;\r\nend;\r\n$$"
+    },
+    {
+      "n": 10,
+      "statement": "-- ── ปิดงาน ────────────────────────────────────────────────────────────────\r\n-- ล้มเหลวแล้วยังเหลือ attempt → กลับเข้าคิวพร้อม backoff แบบทวีคูณ\r\n-- ล้มเหลวจนครบ max_attempts → dead (worker จะคืนเครดิตให้ผ่าน grant_credits)\r\ncreate function complete_job(p_job_id uuid, p_ok boolean, p_error text default null)\r\nreturns jobs\r\nlanguage plpgsql\r\nsecurity definer\r\nset search_path = public\r\nas $$\r\ndeclare\r\n  v_job jobs;\r\nbegin\r\n  if not is_service_role() then\r\n    raise exception 'ปิดงานได้จากฝั่ง server เท่านั้น';\r\n  end if;\r\n\r\n  select * into v_job from jobs where id = p_job_id for update;\r\n\r\n  if not found then\r\n    raise exception 'ไม่พบงาน %', p_job_id;\r\n  end if;\r\n\r\n  if p_ok then\r\n    update jobs\r\n       set status = 'done', last_error = null\r\n     where id = p_job_id\r\n    returning * into v_job;\r\n  elsif v_job.attempts >= v_job.max_attempts then\r\n    update jobs\r\n       set status = 'dead', last_error = p_error\r\n     where id = p_job_id\r\n    returning * into v_job;\r\n  else\r\n    update jobs\r\n       set status = 'queued',\r\n           last_error = p_error,\r\n           claimed_by = null,\r\n           claimed_at = null,\r\n           run_after = now() + (power(2, v_job.attempts) * interval '1 minute')\r\n     where id = p_job_id\r\n    returning * into v_job;\r\n  end if;\r\n\r\n  return v_job;\r\nend;\r\n$$"
+    },
+    {
+      "n": 11,
+      "statement": "-- ── เลื่อนงาน ─────────────────────────────────────────────────────────────\r\n-- ใช้ตอนโควตา YouTube เต็ม: ไม่ใช่ความล้มเหลวของงาน จึงคืน attempt ให้ด้วย\r\n-- (ห้าม retry ทันที เพราะจะเผาโควตาของ project อื่นเปล่า ๆ)\r\ncreate function defer_job(p_job_id uuid, p_run_after timestamptz, p_reason text default null)\r\nreturns jobs\r\nlanguage plpgsql\r\nsecurity definer\r\nset search_path = public\r\nas $$\r\ndeclare\r\n  v_job jobs;\r\nbegin\r\n  if not is_service_role() then\r\n    raise exception 'เลื่อนงานได้จากฝั่ง server เท่านั้น';\r\n  end if;\r\n\r\n  update jobs\r\n     set status = 'queued',\r\n         attempts = greatest(attempts - 1, 0),\r\n         claimed_by = null,\r\n         claimed_at = null,\r\n         run_after = p_run_after,\r\n         last_error = p_reason\r\n   where id = p_job_id\r\n  returning * into v_job;\r\n\r\n  if not found then\r\n    raise exception 'ไม่พบงาน %', p_job_id;\r\n  end if;\r\n\r\n  return v_job;\r\nend;\r\n$$"
+    },
+    {
+      "n": 12,
+      "statement": "-- ⚠️ ต้อง revoke จาก public ไม่ใช่แค่ anon/authenticated\r\n-- Postgres ให้ EXECUTE กับ PUBLIC เป็นค่าเริ่มต้น ถ้า revoke ไม่ครบ ผู้ใช้ที่ล็อกอินแล้ว\r\n-- จะเรียกฟังก์ชันพวกนี้ผ่าน PostgREST rpc แล้วไปยุ่งกับงานขององค์กรอื่นได้\r\nrevoke execute on function claim_job(text, text[]) from public"
+    },
+    {
+      "n": 13,
+      "statement": "revoke execute on function complete_job(uuid, boolean, text) from public"
+    },
+    {
+      "n": 14,
+      "statement": "revoke execute on function defer_job(uuid, timestamptz, text) from public"
+    },
+    {
+      "n": 15,
+      "statement": "grant execute on function claim_job(text, text[]) to service_role"
+    },
+    {
+      "n": 16,
+      "statement": "grant execute on function complete_job(uuid, boolean, text) to service_role"
+    },
+    {
+      "n": 17,
+      "statement": "grant execute on function defer_job(uuid, timestamptz, text) to service_role"
+    }
+  ]
+}
