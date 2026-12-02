@@ -5,9 +5,9 @@ import { signOut } from './login/actions';
 
 export default async function IndexPage() {
   const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
 
-  if (!user) redirect('/login');
+  if (authError || !user) redirect('/login');
 
   // Selection must be explicit, even when the user has only one membership.
   const { data: memberships, error: membershipError } = await supabase

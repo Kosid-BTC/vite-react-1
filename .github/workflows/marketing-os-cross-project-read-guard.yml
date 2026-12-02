@@ -39,6 +39,8 @@ jobs:
         run: npx tsx scripts/verify-supplementary-adapter-runtime.ts
       - name: Verify no implicit workspace fallback (merge candidate)
         run: node scripts/verify-no-default-workspace-rpc.mjs
+      - name: Exercise explicit workspace behavior (merge candidate, offline mocks)
+        run: node --test scripts/verify-explicit-workspace-behavior.mjs
       - name: Verify no implicit workspace fallback (exact PR head)
         if: github.event_name == 'pull_request'
         env:
@@ -53,7 +55,8 @@ jobs:
           git worktree add --detach "$worktree" "$PR_HEAD_SHA"
           test "$(git -C "$worktree" rev-parse HEAD)" = "$PR_HEAD_SHA"
           echo "M01 exact head: $PR_HEAD_SHA"
-          (cd "$worktree/apps/marketing-os" && node scripts/verify-no-default-workspace-rpc.mjs)
+          export M01_TYPESCRIPT_MODULE="$(node -p "require.resolve('typescript')")"
+          (cd "$worktree/apps/marketing-os" && node scripts/verify-no-default-workspace-rpc.mjs && node --test scripts/verify-explicit-workspace-behavior.mjs)
       - name: Verify approved UX/UI V4 source contract
         run: npm run test:approved-ui
       - name: Typecheck Marketing OS
