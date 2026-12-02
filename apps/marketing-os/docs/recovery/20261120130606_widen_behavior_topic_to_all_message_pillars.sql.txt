@@ -1,0 +1,29 @@
+-- เหตุผล (ตรวจจากข้อมูลในฐานนี้เอง 20 พ.ย. 2569):
+--   marketing_message_pillars มี 7 เสา แต่ marketing_behavior_events.topic รับได้ 4 ค่า
+--   ⇒ เสา start / side-income / money "วัดไม่ได้เลย" ทั้งที่เป็นกลยุทธ์ของระบบนี้เอง
+--   ⇒ และ money ("เข้าใจราคา ต้นทุน กำไร และจุดคุ้มทุน") ตรงกับเครื่องคำนวณของ CEO AI พอดี
+--      ทำให้ข้อมูลจริงถูกบังคับลงช่อง business_validation ซึ่งผิดความหมาย
+--
+-- การแก้นี้ additive เท่านั้น: 4 ค่าเดิมคงอยู่ครบ ไม่แตะแถวเดิม ไม่แตะ trigger/rpc
+-- ชื่อค่าที่เพิ่ม = `code` ของ pillar ของระบบนี้ตรง ๆ (hyphen → underscore) ไม่มีการตั้งชื่อใหม่เอง
+--   start · side-income → side_income · money
+--
+-- ย้อนกลับ: ลบ constraint แล้วสร้างด้วย ARRAY 4 ค่าเดิม (ทำได้เมื่อยังไม่มีแถวที่ใช้ค่าใหม่)
+
+alter table public.marketing_behavior_events
+  drop constraint marketing_behavior_events_topic_check;
+
+alter table public.marketing_behavior_events
+  add constraint marketing_behavior_events_topic_check
+  check (topic = any (array[
+    'business_validation'::text,   -- pillar: validate
+    'first_customer'::text,        -- pillar: first-customer
+    'content_marketing'::text,     -- pillar: marketing
+    'business_systems'::text,      -- pillar: systemize
+    'start'::text,                 -- pillar: start        (เพิ่ม)
+    'side_income'::text,           -- pillar: side-income  (เพิ่ม)
+    'money'::text                  -- pillar: money        (เพิ่ม)
+  ]));
+
+comment on column public.marketing_behavior_events.topic is
+  'แหล่งความจริงของค่าที่ใช้ได้ = marketing_message_pillars.code (hyphen → underscore) · ขยายจาก 4 → 7 เมื่อ 20 พ.ย. 2569 เพราะเสา start/side-income/money เดิมวัดไม่ได้';
