@@ -25,6 +25,11 @@ const skippedDirectories = new Set([
 ]);
 const forbidden = /\b(?:ensure_default_workspace|ensureDefaultWorkspace)\b/;
 const violations = [];
+// Reject direct table-query fallback as well as the legacy RPC.
+// Bound the expression to a query chain (no semicolon crossing).
+const firstWorkspace = /\.from\(\s*['"]workspaces['"]\s*\)[^;]*?\.limit\(\s*1\s*\)/;
+assert.equal(firstWorkspace.test("db.from('workspaces').select('slug').order('created_at').limit(1).maybeSingle()"), true);
+assert.equal(firstWorkspace.test("db.from('workspaces').select('slug').in('id', ids); db.from('other').limit(1)"), false);
 
 // Prove the detector catches both RPC spellings and does not match a longer identifier.
 assert.equal(forbidden.test("client.rpc('ensure_default_workspace')"), true);
@@ -42,7 +47,7 @@ function walk(directory) {
     if (entry.name === 'database.types.ts' || entry.name.endsWith('.d.ts')) continue;
     const absolute = join(directory, entry.name);
     const source = readFileSync(absolute, 'utf8');
-    if (forbidden.test(source)) violations.push(relative(root, absolute));
+    if (forbidden.test(source) || firstWorkspace.test(source)) violations.push(relative(root, absolute));
   }
 }
 
@@ -51,6 +56,19 @@ walk(root);
 assert.deepEqual(
   violations,
   [],
-  'Legacy first-workspace RPC reference found in Marketing OS application source. Require explicit workspace selection instead.',
+  'Implicit first-workspace RPC or table query found in Marketing OS application source. Require explicit workspace selection instead.',
 );
+const index = readFileSync(join(root, 'src/app/page.tsx'), 'utf8');
+assert.match(index, /\.from\('workspace_members'\)/);
+assert.match(index, /\.eq\('user_id', user\.id\)/);
+assert.match(index, /choices\.map\(/);
+assert.match(index, /<Link key=/);
+assert.doesNotMatch(index.replace("redirect('/login')", ''), /\bredirect\s*\(/, 'Index must not redirect after authentication');
+const repository = readFileSync(join(root, 'src/server/repositories/marketing.repository.ts'), 'utf8');
+const resolver = repository.split('async getWorkspaceBySlug')[1].split('async getStrategyOptions')[0];
+assert.match(resolver, /auth\.getUser\(\)/);
+assert.match(resolver, /\.eq\('slug', slug\)/);
+assert.match(resolver, /\.eq\('workspace_id', data\.id\)/);
+assert.match(resolver, /\.eq\('user_id', user\.id\)/);
+assert.match(resolver, /if \(membershipError \|\| !membership\) throw/);
 console.log('PASS: detector canaries passed and all scanned Marketing OS runtime source contains no first-workspace RPC call path');
