@@ -37,6 +37,9 @@ jobs:
         with:
           node-version: '20'
           cache: npm
+      - name: Offline Preview target regression (no credentials or network)
+        working-directory: apps/marketing-os
+        run: node scripts/verify-preview-target-config.mjs
       - name: Install root dependencies
         run: npm ci
       - name: Root regression suite
