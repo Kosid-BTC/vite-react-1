@@ -51,6 +51,9 @@ jobs:
       - name: Install Marketing OS dependencies
         working-directory: apps/marketing-os
         run: npm ci --no-audit --no-fund
+      - name: Preview runtime denial regression (mock-only)
+        working-directory: apps/marketing-os
+        run: node scripts/verify-preview-runtime-denial.mjs
       - name: Approved UX/UI V4 structural parity contract
         working-directory: apps/marketing-os
         run: npm run test:approved-ui
