@@ -7,12 +7,21 @@ export class MarketingRepository {
   constructor(private readonly db: Client) {}
 
   async getWorkspaceBySlug(slug: string) {
+    const { data: { user }, error: authError } = await this.db.auth.getUser();
+    if (authError || !user || !slug) throw new Error('Workspace access denied');
     const { data, error } = await this.db
       .from('workspaces')
       .select('id,name,owner_id,slug')
       .eq('slug', slug)
       .single();
-    if (error) throw error;
+    if (error || !data) throw new Error('Workspace access denied');
+    const { data: membership, error: membershipError } = await this.db
+      .from('workspace_members')
+      .select('workspace_id')
+      .eq('workspace_id', data.id)
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (membershipError || !membership) throw new Error('Workspace access denied');
     return data;
   }
 

@@ -24,6 +24,8 @@ jobs:
         working-directory: apps/marketing-os
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -35,6 +37,26 @@ jobs:
         run: npx tsx scripts/verify-explicit-workspace-own-properties.ts
       - name: Exercise supplementary adapter fail-closed path
         run: npx tsx scripts/verify-supplementary-adapter-runtime.ts
+      - name: Verify no implicit workspace fallback (merge candidate)
+        run: node scripts/verify-no-default-workspace-rpc.mjs
+      - name: Exercise explicit workspace behavior (merge candidate, offline mocks)
+        run: node --test scripts/verify-explicit-workspace-behavior.mjs
+      - name: Verify no implicit workspace fallback (exact PR head)
+        if: github.event_name == 'pull_request'
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PR_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "$PR_HEAD_SHA^{commit}"
+          worktree="$(mktemp -d "$RUNNER_TEMP/marketing-os-head.XXXXXX")"
+          trap 'git worktree remove --force "$worktree"' EXIT
+          git worktree add --detach "$worktree" "$PR_HEAD_SHA"
+          test "$(git -C "$worktree" rev-parse HEAD)" = "$PR_HEAD_SHA"
+          echo "M01 exact head: $PR_HEAD_SHA"
+          export M01_TYPESCRIPT_MODULE="$(node -p "require.resolve('typescript')")"
+          (cd "$worktree/apps/marketing-os" && node scripts/verify-no-default-workspace-rpc.mjs && node --test scripts/verify-explicit-workspace-behavior.mjs)
       - name: Verify approved UX/UI V4 source contract
         run: npm run test:approved-ui
       - name: Typecheck Marketing OS
