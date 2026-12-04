@@ -126,14 +126,21 @@ jobs:
           if (!deployment || !sha || !process.env.VERCEL_TOKEN || !team) throw new Error('Missing deployed visual QA inputs');
 
           const contract = JSON.parse(await readFile('config/approved-ui-v4-visual-fingerprints.json', 'utf8'));
-          const main = contract.sources.find((source) => source.key === 'main');
-          const variant = contract.sources.find((source) => source.key === 'variant');
-          const duplicate = contract.sources.find((source) => source.key === 'main-duplicate-confirmation');
-          if (!main || !variant || !duplicate) throw new Error('Approved screenshot fingerprint contract incomplete');
-          if (main.sha256 !== 'db7bbd69b7646d4a81156c6c6b01d83a4f107302fd94fb3601ff02994f8fa2c6') throw new Error('Main approved screenshot authority hash drifted');
-          if (variant.sha256 !== '609493e33900606862e9e73c413ddf2b9d10b32600a957b20d58351a9d56d738') throw new Error('Variant approved screenshot authority hash drifted');
-          if (duplicate.duplicateOf !== 'main') throw new Error('Duplicate approved screenshot confirmation drifted');
-          if (contract.method.width !== 24 || contract.method.height !== 16 || contract.method.blurRadius !== 6) throw new Error('Visual fingerprint method drifted');
+          function validateLockedManifest(contract) {
+            const expected = [
+              {key:"main", filename:"0D291464-3F4B-4AD2-B7BE-C5409EC56B4F(6).jpeg", libraryFileId:"libfile_c6e93128754081919581bba7b947b47b", sha256:"db7bbd69b7646d4a81156c6c6b01d83a4f107302fd94fb3601ff02994f8fa2c6"},
+              {key:"variant", filename:"4C6D6E63-535F-4E43-BD88-FD10F31624DC(4).jpeg", libraryFileId:"libfile_132cb5d89084819195666882aad11e2f", sha256:"609493e33900606862e9e73c413ddf2b9d10b32600a957b20d58351a9d56d738"}
+            ];
+            if (!Array.isArray(contract.sources) || contract.sources.length !== expected.length) throw new Error("Exactly two locked sources required");
+            if (contract.method.width !== 24 || contract.method.height !== 16 || contract.method.blurRadius !== 6) throw new Error("Visual fingerprint method drifted");
+            for (const [i, source] of contract.sources.entries()) {
+              for (const [key,value] of Object.entries(expected[i])) if (source[key] !== value) throw new Error("Locked source identity mismatch: " + key);
+              if (source.width !== 1536 || source.height !== 1024 || source.duplicateOf !== undefined) throw new Error("Locked source dimensions or duplicate mismatch");
+              if (!Array.isArray(source.fingerprint) || source.fingerprint.length !== 384 || !source.fingerprint.every(v=>Number.isInteger(v)&&v>=0&&v<=255)) throw new Error("Invalid fingerprint shape");
+            }
+            return contract.sources;
+          }
+          const [main, variant] = validateLockedManifest(contract);
 
           const mime = (url, resourceType) => {
             const ext = extname(new URL(url).pathname).toLowerCase();
@@ -236,9 +243,9 @@ jobs:
             await page.screenshot({ path: 'deployed-visual-qa-artifacts/mobile-390x844.png', fullPage: true });
 
             console.log(`DEPLOYED_VISUAL_QA_SHA=${sha}`);
-            console.log('DEPLOYED_VISUAL_STRUCTURE=PASS');
-            console.log('DEPLOYED_APPROVED_SOURCE_FIDELITY=PASS');
-            console.log('APPROVED_SOURCE_CONTRACT=0D291464-3F4B-4AD2-B7BE-C5409EC56B4F.jpeg|4C6D6E63-535F-4E43-BD88-FD10F31624DC.jpeg|0D291464-3F4B-4AD2-B7BE-C5409EC56B4F(1).jpeg');
+            console.log('FIXTURE_VISUAL_STRUCTURE=PASS');
+            console.log('FIXTURE_REFERENCE_FIDELITY=PASS');
+            console.log('LOCKED_FIXTURE_REFERENCE_CONTRACT=0D291464-3F4B-4AD2-B7BE-C5409EC56B4F(6).jpeg|4C6D6E63-535F-4E43-BD88-FD10F31624DC(4).jpeg');
           } finally {
             await browser.close();
           }
@@ -252,3 +259,9 @@ jobs:
           path: apps/marketing-os/deployed-visual-qa-artifacts/*.png
           if-no-files-found: error
           retention-days: 7
+
+      - name: Enforce authenticated visual acceptance boundary
+        if: always()
+        run: |
+          echo '::error::Fixture-only captures cannot satisfy the mandatory authenticated exact-SHA Preview visual acceptance gate. Authenticated desktop/mobile evidence and provenance are required.'
+          exit 1
