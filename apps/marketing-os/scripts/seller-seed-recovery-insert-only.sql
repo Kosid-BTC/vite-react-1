@@ -29,7 +29,7 @@ begin
   where w.slug = 'ceo-ai-thailand';
 
   if workspace_matches = 0 then
-    raise notice 'seller hypothesis seed skipped: workspace slug ceo-ai-thailand not found; no workspace or brand rows created';
+    raise exception 'seller hypothesis seed blocked: workspace slug ceo-ai-thailand not found; no workspace or brand rows created' using errcode = 'P0002';
   elsif workspace_matches > 1 then
     raise exception 'seller hypothesis seed blocked: expected exactly one workspace with slug ceo-ai-thailand, found %', workspace_matches;
   else
@@ -45,7 +45,7 @@ begin
       and b.name = 'CEO AI Thailand';
 
     if brand_matches = 0 then
-      raise notice 'seller hypothesis seed skipped: brand CEO AI Thailand not found in canonical workspace; no brand row created';
+      raise exception 'seller hypothesis seed blocked: brand CEO AI Thailand not found in canonical workspace; no brand row created' using errcode = 'P0002';
     elsif brand_matches > 1 then
       raise exception 'seller hypothesis seed blocked: expected exactly one CEO AI Thailand brand in workspace %, found %', target_workspace_id, brand_matches;
     else
