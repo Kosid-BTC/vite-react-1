@@ -120,7 +120,17 @@ const cases: [string, Parameters<typeof isPreviewBindingAllowed>, boolean][] = [
       undefined
     ],
     true
-  ]
+  ],
+  ["local no metadata", [undefined, undefined, undefined, undefined], true],
+  ["hosted missing env", [undefined, "https://bjozpwdtqbpwcxnqguka.supabase.co", "sb_publishable_synthetic_test", "public", "1"], false],
+  ["target preview missing env", [undefined, "https://bjozpwdtqbpwcxnqguka.supabase.co", "sb_publishable_synthetic_test", "public", undefined, "preview"], false],
+  ["hosted unknown env", ["staging", "https://bjozpwdtqbpwcxnqguka.supabase.co", "sb_publishable_synthetic_test", "public", "1", "staging"], false],
+  ["hosted development env", ["development", "https://bjozpwdtqbpwcxnqguka.supabase.co", "sb_publishable_synthetic_test", "public", "1"], false],
+  ["preview with production target", ["preview", "https://roprejhnhoaqlctltwfs.supabase.co", "sb_publishable_synthetic_test", "public", "1", "production"], false],
+  ["preview custom target", ["preview", "https://roprejhnhoaqlctltwfs.supabase.co", "sb_publishable_synthetic_test", "public", "1", "staging"], false],
+  ["production with preview target", ["production", "https://bjozpwdtqbpwcxnqguka.supabase.co", "sb_publishable_synthetic_test", "public", "1", "preview"], false],
+  ["explicit hosted preview valid", ["preview", "https://roprejhnhoaqlctltwfs.supabase.co", "sb_publishable_synthetic_test", "public", "1", "preview"], true],
+  ["explicit production unchanged", ["production", "https://bjozpwdtqbpwcxnqguka.supabase.co", "sb_publishable_synthetic_test", "public", "1", "production"], true],
 ];
 for (const [name, args, expected] of cases) assert.equal(isPreviewBindingAllowed(...args), expected, name);
 console.log('PREVIEW_RUNTIME_BINDING_ASSERTIONS=' + cases.length);

@@ -56,6 +56,11 @@ const cases = [
   ['/tenant-a/home', null, { ...preview, NEXT_PUBLIC_SUPABASE_URL: 'https://bjozpwdtqbpwcxnqguka.supabase.co' }, 503],
   ['/tenant-a/home', null, { VERCEL_ENV: 'development' }, 307],
   ['/login', null, { VERCEL_ENV: 'development' }, 200],
+  ['/tenant-a/home', null, { ...preview, VERCEL_ENV: undefined, VERCEL: '1' }, 503],
+  ['/tenant-a/home', null, { ...preview, VERCEL_ENV: undefined, VERCEL_TARGET_ENV: 'preview' }, 503],
+  ['/tenant-a/home', null, { ...preview, VERCEL_ENV: 'production', VERCEL_TARGET_ENV: 'preview' }, 503],
+  ['/tenant-a/home', null, { ...preview, VERCEL_TARGET_ENV: 'production' }, 503],
+  ['/tenant-a/home', { id: 'synthetic' }, { ...preview, VERCEL: '1', VERCEL_TARGET_ENV: 'preview' }, 200],
 ];
 let failures = 0;
 for (const args of cases) {

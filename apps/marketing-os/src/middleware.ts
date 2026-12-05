@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 const PUBLIC_PATHS = new Set(['/login', '/auth/confirm']);
 
 export async function middleware(request: NextRequest) {
-  if (!isPreviewBindingAllowed(process.env.VERCEL_ENV, process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, process.env.NEXT_PUBLIC_SUPABASE_SCHEMA)) {
+  if (!isPreviewBindingAllowed(process.env.VERCEL_ENV, process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY, process.env.NEXT_PUBLIC_SUPABASE_SCHEMA, process.env.VERCEL, process.env.VERCEL_TARGET_ENV)) {
     return new NextResponse('MARKETING_OS_PREVIEW_BINDING_DENIED', { status: 503 });
   }
   let response = NextResponse.next({ request });
