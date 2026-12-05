@@ -218,7 +218,12 @@ jobs:
               if (!(await page.locator(`${selector}:visible`).isVisible())) throw new Error(`Approved desktop missing ${selector}`);
             }
 
+            const assertCaptureDimensions = async (png, width, height) => {
+            const metadata = await sharp(png).metadata();
+            if (metadata.width !== width || metadata.height !== height) throw new Error(`Fixture screenshot dimensions mismatch: expected ${width}x${height}, got ${metadata.width}x${metadata.height}`);
+          };
             const desktop = await page.screenshot({ path: 'deployed-visual-qa-artifacts/desktop-1536x1024.png', fullPage: false });
+            await assertCaptureDimensions(desktop, 1536, 1024);
             const deployed = await deployedFingerprint(desktop);
             const mainMse = normalizedMse(deployed, main.fingerprint);
             const variantMse = normalizedMse(deployed, variant.fingerprint);
@@ -240,7 +245,8 @@ jobs:
             if (!(await mobileTitle.isVisible()) || (await mobileTitle.textContent())?.trim() !== 'CEO AI Thailand') throw new Error('CEO AI title branding missing on mobile');
             const mobileLogoBackground = await page.locator('.topbar:visible').evaluate((node) => getComputedStyle(node, '::before').backgroundImage);
             if (!mobileLogoBackground.includes('ceo-ai-reference-logo.svg')) throw new Error('CEO AI logo branding missing on mobile');
-            await page.screenshot({ path: 'deployed-visual-qa-artifacts/mobile-390x844.png', fullPage: true });
+            const mobile = await page.screenshot({ path: 'deployed-visual-qa-artifacts/mobile-390x844.png', fullPage: false });
+            await assertCaptureDimensions(mobile, 390, 844);
 
             console.log(`DEPLOYED_VISUAL_QA_SHA=${sha}`);
             console.log('FIXTURE_VISUAL_STRUCTURE=PASS');
