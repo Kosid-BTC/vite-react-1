@@ -68,6 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           node --test apps/marketing-os/scripts/verify-preview-supabase-isolation.test.mjs
+          (cd apps/marketing-os && ./node_modules/.bin/tsx scripts/verify-preview-runtime-binding.ts)
           node apps/marketing-os/scripts/verify-preview-supabase-isolation.mjs apps/marketing-os/.vercel/.env.preview.local
       - name: Build preview
         working-directory: apps/marketing-os
