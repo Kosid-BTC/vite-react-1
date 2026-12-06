@@ -258,10 +258,14 @@ async function loadFeature(workspaceSlug: string, featureKey: string): Promise<F
   if (featureKey === 'channels') {
     const result = await db
       .from('channels')
-      .select('id,name,niche,youtube_channel_id,created_at')
+      .select('id,workspace_id,name,niche,youtube_channel_id,created_at')
+      .eq('workspace_id', workspaceId)
       .order('created_at', { ascending: false })
       .limit(50);
     if (result.error) return { status: 'UNAVAILABLE', source: 'channels', note: result.error.message, rows: [], workspaceName };
+    if ((result.data ?? []).some((item) => item.workspace_id !== workspaceId)) {
+      return { status: 'UNAVAILABLE', source: 'channels', note: 'Channel workspace scope could not be verified', rows: [], workspaceName };
+    }
     const rows = (result.data ?? []).map((item) => ({
       id: item.id,
       title: item.name,

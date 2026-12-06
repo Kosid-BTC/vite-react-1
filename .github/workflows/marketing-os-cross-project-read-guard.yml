@@ -34,6 +34,8 @@ jobs:
         run: node scripts/verify-no-default-workspace-rpc.mjs
       - name: Verify seller recovery transaction-lock source contract (offline)
         run: node scripts/verify-seller-recovery-lock.mjs
+      - name: Verify explicit channel workspace scope (offline)
+        run: node --test scripts/verify-channel-workspace-scope.mjs
       - name: Verify disposable local integration transport boundary (offline)
         run: node --test scripts/verify-local-supabase-test-target.mjs
       - name: Install locked dependencies without lifecycle scripts
