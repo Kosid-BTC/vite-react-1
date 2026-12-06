@@ -20,6 +20,8 @@ function assert(condition, message, detail) {
   if (!condition) throw new Error(`${message}\n${JSON.stringify(detail ?? null, null, 2)}`);
 }
 
+function explicitSelectorCheck(status,location,html,slug){if(status!==200||location!==null)throw new Error("Authenticated root must render explicit workspace selector (HTTP 200, no Location)");if(!/<h1(?:\s[^>]*)?>เลือก Workspace<\/h1>/.test(html))throw new Error("Explicit workspace selector heading missing");const href=`/${encodeURIComponent(slug)}/home`;const links=Array.from(html.matchAll(/<a\b[^>]*\bhref="([^"]*)"[^>]*>/g),m=>m[1]);if(!links.includes(href))throw new Error("Expected explicit workspace link missing");return href}
+
 async function request(path, { method = 'GET', token, apikey = anonKey, body, headers = {} } = {}) {
   const response = await localSupabaseFetch(`${supabaseUrl}${path}`, {
     method,
@@ -159,19 +161,10 @@ try {
     headers: { Cookie: cookieHeader },
     redirect: 'manual',
   });
-  assert([302, 303, 307, 308].includes(root.status), 'authenticated root did not redirect', {
-    status: root.status,
-    location: root.headers.get('location'),
-  });
-  const location = root.headers.get('location') ?? '';
-  assert(location.includes(`/${workspace.slug}/home`), 'authenticated root did not redirect to workspace home', {
-    status: root.status,
-    location,
-    workspace,
-  });
-  assert(!location.includes('/login'), 'authenticated root incorrectly redirected to login', { location });
+  const selectorHtml = await root.text();
+  const selectedPath = explicitSelectorCheck(root.status, root.headers.get('location'), selectorHtml, workspace.slug);
 
-  const dashboard = await fetch(`${appUrl}/${workspace.slug}/home`, {
+  const dashboard = await fetch(`${appUrl}${selectedPath}`, {
     headers: { Cookie: cookieHeader },
     redirect: 'manual',
   });
@@ -189,10 +182,12 @@ try {
   console.log(JSON.stringify({
     gate: 'AUTHENTICATED_DASHBOARD_SSR',
     status: 'PASS',
-    path: 'local Supabase user -> password auth -> SSR cookies -> middleware -> workspace redirect -> protected dashboard render',
+    path: 'local Supabase user -> password auth -> SSR cookies -> middleware -> explicit workspace selector -> explicit link navigation -> protected dashboard render',
     workspaceId,
     workspaceSlug: workspace.slug,
     rootStatus: root.status,
+    explicitWorkspaceSelection: true,
+    selectedPath,
     dashboardStatus: dashboard.status,
     productionTouched: false,
   }, null, 2));
