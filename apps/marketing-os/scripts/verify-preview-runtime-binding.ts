@@ -2,24 +2,24 @@ import assert from 'node:assert/strict';
 import { isPreviewBindingAllowed } from '../src/lib/supabase/preview-binding';
 const cases: [string, Parameters<typeof isPreviewBindingAllowed>, boolean][] = [
   [
-    "authorized public contract",
+    "unqualified explicit public contract",
     [
       "preview",
       "https://roprejhnhoaqlctltwfs.supabase.co",
       "sb_publishable_synthetic_test",
       "public"
     ],
-    true
+    false
   ],
   [
-    "implicit public contract",
+    "unqualified implicit public contract",
     [
       "preview",
       "https://roprejhnhoaqlctltwfs.supabase.co",
       "sb_publishable_synthetic_test",
       undefined
     ],
-    true
+    false
   ],
   [
     "old production",
@@ -129,7 +129,7 @@ const cases: [string, Parameters<typeof isPreviewBindingAllowed>, boolean][] = [
   ["preview with production target", ["preview", "https://roprejhnhoaqlctltwfs.supabase.co", "sb_publishable_synthetic_test", "public", "1", "production"], false],
   ["preview custom target", ["preview", "https://roprejhnhoaqlctltwfs.supabase.co", "sb_publishable_synthetic_test", "public", "1", "staging"], false],
   ["production with preview target", ["production", "https://bjozpwdtqbpwcxnqguka.supabase.co", "sb_publishable_synthetic_test", "public", "1", "preview"], false],
-  ["explicit hosted preview valid", ["preview", "https://roprejhnhoaqlctltwfs.supabase.co", "sb_publishable_synthetic_test", "public", "1", "preview"], true],
+  ["explicit hosted preview unqualified", ["preview", "https://roprejhnhoaqlctltwfs.supabase.co", "sb_publishable_synthetic_test", "public", "1", "preview"], false],
   ["explicit production unchanged", ["production", "https://bjozpwdtqbpwcxnqguka.supabase.co", "sb_publishable_synthetic_test", "public", "1", "production"], true],
 ];
 for (const [name, args, expected] of cases) assert.equal(isPreviewBindingAllowed(...args), expected, name);

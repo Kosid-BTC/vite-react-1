@@ -134,7 +134,8 @@ const isAudienceContext = (value: unknown): value is AudienceContext => {
     && typeof context.hasVerifiedBusinessSignals === 'boolean';
 };
 
-const isSha256Digest = (value: string): boolean => /^[0-9a-f]{64}$/.test(value);
+const isSha256Digest = (value: unknown): boolean =>
+  typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 
 /**
  * Validate a Development attestation envelope against explicit UUIDs.
@@ -159,6 +160,10 @@ export function isMappingAttested(
   const supplementary = mapping.supplementary;
   const ownerFields = ['projectRef', 'workspaceId', 'ownerUserId', 'consentEventId', 'evidenceSha256', 'verifiedAt'];
   if (!hasOwnDataFields(primary, ownerFields) || !hasOwnDataFields(supplementary, ownerFields)) return false;
+
+  // Reject non-string timestamps before Date.parse can coerce untrusted values.
+  if (!isNonBlank(primary.verifiedAt) || !isNonBlank(supplementary.verifiedAt)
+    || !isNonBlank(mapping.expiresAt)) return false;
 
   const primaryVerified = Date.parse(primary.verifiedAt);
   const supplementaryVerified = Date.parse(supplementary.verifiedAt);

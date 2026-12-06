@@ -28,7 +28,7 @@ const preview = {
 async function check(path, user, env, expected) {
   let clients = 0;
   class Response {
-    constructor(body, init) { this.status = init.status; }
+    constructor(body, init) { this.status = init.status; this.headers = init.headers; }
     static next() { return { status: 200 }; }
     static redirect(url) { return { status: 307, url }; }
   }
@@ -43,9 +43,12 @@ async function check(path, user, env, expected) {
   const result = await middleware({ nextUrl, cookies: { getAll: () => [] } });
   assert.equal(result.status, expected, path);
   if (expected === 307) assert.equal(result.url.pathname, '/login', path);
-  if (expected === 503) assert.equal(clients, 0, 'denial before client creation');
+  if (expected === 503) {
+    assert.equal(clients, 0, 'denial before client creation');
+    assert.equal(result.headers['Cache-Control'], 'no-store');
+  }
 }
-const cases = [
+const originalCases = [
   ...['/visual-qa/home', '/tenant-a/feature/overview', '/tenant-a/campaigns', '/tenant-a/content/new', '/tenant-a/approvals'].map(path => [`${path}?visualQa=${sha}`, null, preview, 307]),
   ['/tenant-a/home', null, preview, 307],
   ['/tenant-a/home', { id: 'synthetic' }, preview, 200],
@@ -62,6 +65,14 @@ const cases = [
   ['/tenant-a/home', null, { ...preview, VERCEL_TARGET_ENV: 'production' }, 503],
   ['/tenant-a/home', { id: 'synthetic' }, { ...preview, VERCEL: '1', VERCEL_TARGET_ENV: 'preview' }, 200],
 ];
+// Keep existing denied configurations and repeat auth behavior locally, with synthetic credentials.
+const cases = originalCases.flatMap(([path, user, env, expected]) => {
+  if (env.VERCEL_ENV !== 'preview' || expected === 503) return [[path, user, env, expected]];
+  const localEnv = { ...env, VERCEL_ENV: 'development' };
+  delete localEnv.VERCEL;
+  delete localEnv.VERCEL_TARGET_ENV;
+  return [[path, user, env, 503], [path, user, localEnv, expected]];
+});
 let failures = 0;
 for (const args of cases) {
   try { await check(...args); console.log('PASS', args[0], args[3]); }
