@@ -18,6 +18,10 @@ declare
   attested_brand_id uuid;
   brand_matches bigint;
 begin
+  -- Cooperative writer exclusion in this same transaction; not authorization.
+  if not pg_try_advisory_xact_lock(2061206, 40117) then
+    raise exception 'Marketing OS recovery writer already active' using errcode = '55P03';
+  end if;
   attested_workspace_id := nullif(current_setting('marketing_os.attested_workspace_id', true), '')::uuid;
   attested_brand_id := nullif(current_setting('marketing_os.attested_brand_id', true), '')::uuid;
   if attested_workspace_id is null or attested_brand_id is null then
