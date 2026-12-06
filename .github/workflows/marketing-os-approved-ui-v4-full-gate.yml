@@ -5,6 +5,7 @@ on:
     branches:
       - feat/marketing-os-approved-ui-v4
       - fix/marketing-os-release-gates-v5
+      - fix/marketing-os-contract-recovery-20261201
   workflow_dispatch:
 
 permissions:
