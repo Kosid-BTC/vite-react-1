@@ -5,11 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { headers } from 'next/headers';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
-function safeInternalPath(value: FormDataEntryValue | null) {
-  if (typeof value !== 'string') return '/';
-  if (!value.startsWith('/') || value.startsWith('//')) return '/';
-  return value;
-}
+import { safeInternalPath } from '@/lib/auth/safe-internal-path';
 
 async function requestOrigin() {
   const requestHeaders = await headers();

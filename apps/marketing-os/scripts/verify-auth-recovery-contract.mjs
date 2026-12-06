@@ -17,7 +17,7 @@ const checks = [
   ['login UI does not display a temporary password', loginPage.includes('ระบบจะไม่สร้างหรือแสดงรหัสผ่านชั่วคราว')],
   ['auth callback supports PKCE code exchange', confirmRoute.includes('exchangeCodeForSession(code)')],
   ['auth callback supports token-hash OTP verification', confirmRoute.includes('verifyOtp({ token_hash: tokenHash, type })')],
-  ['auth callback rejects external next URLs', confirmRoute.includes("value.startsWith('//')")],
+  ['auth callback uses shared redirect validator', confirmRoute.includes("import { safeInternalPath } from '@/lib/auth/safe-internal-path';")],
   ['password update requires at least 12 characters', updatePasswordActions.includes('password.length < 12')],
   ['password update requires confirmation match', updatePasswordActions.includes('password !== confirmPassword')],
   ['password update requires an authenticated recovery session', updatePasswordActions.includes('supabase.auth.getUser()')],
@@ -37,5 +37,6 @@ if (failed.length > 0) {
   process.exit(1);
 }
 
+await import('./verify-auth-redirect.mjs');
 await import('./verify-middleware-auth-boundary.mjs');
 console.log('AUTH_RECOVERY_CONTRACT = VERIFIED PASS');

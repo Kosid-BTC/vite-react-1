@@ -2,10 +2,7 @@ import type { EmailOtpType } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
-function safeInternalPath(value: string | null) {
-  if (!value || !value.startsWith('/') || value.startsWith('//')) return '/';
-  return value;
-}
+import { safeInternalPath } from '@/lib/auth/safe-internal-path';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
