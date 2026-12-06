@@ -50,6 +50,12 @@ jobs:
       - name: Approved UX/UI V4 structural parity contract
         working-directory: apps/marketing-os
         run: npm run test:approved-ui
+      - name: Seller recovery SQL source integrity (static only)
+        working-directory: apps/marketing-os
+        run: node scripts/verify-seller-recovery-lock.mjs
+      - name: Verify disposable local integration transport boundary (offline)
+        working-directory: apps/marketing-os
+        run: node --test scripts/verify-local-supabase-test-target.mjs
       - name: P1.3 Growth decision boundary verification
         working-directory: apps/marketing-os
         run: npm run test:p1-3

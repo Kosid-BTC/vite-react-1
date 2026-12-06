@@ -1,7 +1,8 @@
+import { requireLocalSupabaseUrl, localSupabaseFetch } from './local-supabase-test-target.mjs';
 import { createServerClient } from '@supabase/ssr';
 import { spawn } from 'node:child_process';
 
-const supabaseUrl = process.env.SUPABASE_URL;
+const supabaseUrl = requireLocalSupabaseUrl(process.env.SUPABASE_URL);
 const anonKey = process.env.SUPABASE_ANON_KEY;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -20,7 +21,7 @@ function assert(condition, message, detail) {
 }
 
 async function request(path, { method = 'GET', token, apikey = anonKey, body, headers = {} } = {}) {
-  const response = await fetch(`${supabaseUrl}${path}`, {
+  const response = await localSupabaseFetch(`${supabaseUrl}${path}`, {
     method,
     headers: {
       apikey,
@@ -115,6 +116,7 @@ assert(workspace.slug, 'workspace slug missing', workspace);
 
 const cookieMap = new Map();
 const supabase = createServerClient(supabaseUrl, anonKey, {
+  global: { fetch: localSupabaseFetch },
   cookies: {
     getAll() {
       return Array.from(cookieMap, ([name, value]) => ({ name, value }));

@@ -1,4 +1,5 @@
-const url = process.env.SUPABASE_URL;
+import { requireLocalSupabaseUrl, localSupabaseFetch } from './local-supabase-test-target.mjs';
+const url = requireLocalSupabaseUrl(process.env.SUPABASE_URL);
 const anonKey = process.env.SUPABASE_ANON_KEY;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -10,7 +11,7 @@ const password = 'Local-Only-Evidence!2026';
 const runId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
 async function jsonRequest(path, { method = 'GET', token, apikey = anonKey, body, headers = {} } = {}) {
-  const response = await fetch(`${url}${path}`, {
+  const response = await localSupabaseFetch(`${url}${path}`, {
     method,
     headers: {
       apikey,
