@@ -1,7 +1,7 @@
 # CEO AI Thailand Marketing OS — Development Audit Refresh
 
-**Observed:** 2026-11-26, 21:09 ICT  
-**Scope:** Exact PR head CI, Supabase Development metadata/catalog, Vercel authoritative project deployment lookup.  
+**Observed:** 2026-11-26, 21:09 ICT\
+**Scope:** Exact PR head CI, Supabase Development metadata/catalog, Vercel authoritative project deployment lookup.\
 **Disposition:** Development-only evidence. Cross-project application-data Read OFF. Production LOCKED.
 
 ## GitHub exact-head evidence
