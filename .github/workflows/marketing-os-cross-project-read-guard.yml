@@ -32,6 +32,8 @@ jobs:
         run: node --test scripts/verify-vercel-build-contract.mjs
       - name: Reject legacy first-workspace RPC across application source (offline)
         run: node scripts/verify-no-default-workspace-rpc.mjs
+      - name: Verify seller recovery transaction-lock source contract (offline)
+        run: node scripts/verify-seller-recovery-lock.mjs
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify no cross-project read before security acceptance
