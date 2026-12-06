@@ -30,6 +30,8 @@ jobs:
           node-version: '22'
       - name: Verify app-scoped Vercel build contract (offline)
         run: node --test scripts/verify-vercel-build-contract.mjs
+      - name: Reject legacy first-workspace RPC across application source (offline)
+        run: node scripts/verify-no-default-workspace-rpc.mjs
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify no cross-project read before security acceptance
