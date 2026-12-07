@@ -48,7 +48,7 @@ BEGIN
     DROP TABLE pg_temp.fk_unsafe,pg_temp.fk_retain,pg_temp.fk_detach,pg_temp.fk_parent;
   END LOOP;
   CREATE TEMP TABLE version_parent(id int,item_id int,workspace_id int,PRIMARY KEY(id,item_id,workspace_id)) ON COMMIT DROP;
-  CREATE TEMP TABLE version_link(id int PRIMARY KEY,version_id int,item_id int NOT NULL,workspace_id int NOT NULL,FOREIGN KEY(version_id,item_id,workspace_id) REFERENCES pg_temp.version_parent(id,item_id,workspace_id) ON DELETE NO ACTION) ON COMMIT DROP;
+  CREATE TEMP TABLE version_link(id int PRIMARY KEY,version_id int,item_id int,workspace_id int NOT NULL,CHECK(version_id IS NULL OR item_id IS NOT NULL),FOREIGN KEY(version_id,item_id,workspace_id) REFERENCES pg_temp.version_parent(id,item_id,workspace_id) ON DELETE NO ACTION) ON COMMIT DROP;
   INSERT INTO pg_temp.version_parent VALUES(1,10,1);
   INSERT INTO pg_temp.version_link VALUES(1,1,10,1);
   rejected := false;
@@ -59,6 +59,15 @@ BEGIN
   BEGIN INSERT INTO pg_temp.version_link VALUES(3,1,10,2);
   EXCEPTION WHEN foreign_key_violation THEN rejected := true; END;
   IF NOT rejected THEN RAISE EXCEPTION 'cross-tenant version binding accepted'; END IF;
+  -- Recovery catalog: content_item_id is nullable; the validated check closes MATCH SIMPLE's NULL bypass.
+  rejected := false;
+  BEGIN INSERT INTO pg_temp.version_link VALUES(4,1,NULL,1);
+  EXCEPTION WHEN check_violation THEN rejected := true; END;
+  IF NOT rejected THEN RAISE EXCEPTION 'version without content item bypassed binding'; END IF;
+  INSERT INTO pg_temp.version_link VALUES(5,NULL,NULL,1);
+  SELECT count(*) INTO n FROM pg_temp.version_link WHERE id=5 AND version_id IS NULL AND item_id IS NULL AND workspace_id=1;
+  IF n<>1 THEN RAISE EXCEPTION 'optional unbound tracking context not preserved'; END IF;
+  RAISE NOTICE 'PASS nullable content-item guard and optional unbound context';
   RAISE NOTICE 'PASS stronger content-item and workspace binding';
 END $tests$;
 ROLLBACK;
