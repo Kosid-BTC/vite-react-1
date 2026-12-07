@@ -137,7 +137,60 @@ jobs:
           node-version: '22'
       - name: Verify Docker
         run: docker info
+      - name: Prepare disposable local Supabase ports
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${GITHUB_ACTIONS:-}" = true
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test -z "${DOCKER_HOST:-}" || [[ "$DOCKER_HOST" == unix://* ]]
+          [[ "$(docker context inspect --format '{{.Endpoints.docker.Host}}')" == unix://* ]]
+          # Never stop or reuse an existing project stack.
+          containers="$(docker ps -a --format '{{.Names}}')"
+          volumes="$(docker volume ls --format '{{.Name}}')"
+          if printf '%s\n%s\n' "$containers" "$volumes" | grep -F 'waigsnxhrlwtiotspaim' >/dev/null; then
+            echo "Existing project stack detected; refusing reuse" >&2
+            exit 1
+          fi
+          python3 - <<'PY'
+          import contextlib
+          import os
+          import pathlib
+          import socket
+          import tomllib
+
+          path = pathlib.Path("supabase/config.toml")
+          original = path.read_bytes()
+          config = tomllib.loads(original.decode("utf-8"))
+          if config.get("project_id") != "waigsnxhrlwtiotspaim":
+              raise SystemExit("Unexpected local project id")
+          if any(key in config for key in ("db", "inbucket", "api")):
+              raise SystemExit("Local port configuration drift; inspect before proceeding")
+          # Keep API 54321 unchanged: integration transport deliberately rejects other ports.
+          # Hold all three sockets while selecting distinct available host ports.
+          with contextlib.ExitStack() as stack:
+              def reserve(port):
+                  sock = stack.enter_context(socket.socket(socket.AF_INET, socket.SOCK_STREAM))
+                  sock.bind(("0.0.0.0", port))
+                  return sock.getsockname()[1]
+              reserve(54321)
+              db_port = reserve(0)
+              mail_port = reserve(0)
+              if len({54321, db_port, mail_port}) != 3:
+                  raise SystemExit("Local port collision")
+              suffix = f"\n[db]\nport = {db_port}\n\n[inbucket]\nport = {mail_port}\n"
+              updated = original + suffix.encode("utf-8")
+              parsed = tomllib.loads(updated.decode("utf-8"))
+              if parsed.pop("db") != {"port": db_port} or parsed.pop("inbucket") != {"port": mail_port} or parsed != config:
+                  raise SystemExit("Unexpected configuration change")
+              backup = pathlib.Path(os.environ["RUNNER_TEMP"]) / "marketing-os-local-config.original.toml"
+              with backup.open("xb") as handle:
+                  handle.write(original)
+              path.write_bytes(updated)
+              print(f"Disposable DB={db_port}, Mailpit={mail_port}, API=54321")
+          PY
       - name: Start disposable local Supabase
+        id: start_local
         run: npx --yes supabase@2.40.0 start
       - name: Migration reset / reapply #1
         run: npx --yes supabase@2.40.0 db reset --local
@@ -229,5 +282,16 @@ jobs:
           export SUPABASE_SERVICE_ROLE_KEY="$SERVICE_ROLE_KEY"
           node apps/marketing-os/scripts/verify-trusted-evidence-local.mjs
       - name: Stop disposable local Supabase
-        if: always()
+        if: always() && (steps.start_local.outcome == 'success' || steps.start_local.outcome == 'failure')
         run: npx --yes supabase@2.40.0 stop --no-backup
+      - name: Restore original Supabase config
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          backup="$RUNNER_TEMP/marketing-os-local-config.original.toml"
+          if [ -f "$backup" ]; then
+            cp "$backup" supabase/config.toml
+            rm "$backup"
+          fi
+          git diff --exit-code -- supabase/config.toml
