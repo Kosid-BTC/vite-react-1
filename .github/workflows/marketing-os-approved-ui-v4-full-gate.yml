@@ -143,6 +143,26 @@ jobs:
         run: npx --yes supabase@2.40.0 db reset --local
       - name: Migration reset / reapply #2
         run: npx --yes supabase@2.40.0 db reset --local
+      - name: Attribution FK semantics regression (disposable PostgreSQL 17)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${GITHUB_ACTIONS:-}" = true
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          db_container=supabase_db_waigsnxhrlwtiotspaim
+          db_name=marketing_os_fk_regression
+          test "$(docker inspect -f '{{.State.Running}}' "$db_container")" = true
+          image="$(docker inspect -f '{{.Config.Image}}' "$db_container")"
+          case "$image" in
+            public.ecr.aws/supabase/postgres:17.*|supabase/postgres:17.*) ;;
+            *) echo "Unexpected disposable Postgres image" >&2; exit 1 ;;
+          esac
+          # Explicit local Unix socket only; never use a remote connection URL.
+          version="$(docker exec "$db_container" psql -X -h /var/run/postgresql -U postgres -d postgres -Atqc 'show server_version_num')"
+          [[ "$version" =~ ^17[0-9]{4}$ ]]
+          docker exec "$db_container" createdb -h /var/run/postgresql -U postgres "$db_name"
+          trap 'docker exec "$db_container" dropdb -h /var/run/postgresql -U postgres "$db_name"' EXIT
+          docker exec -i "$db_container" psql -X -v ON_ERROR_STOP=1 -h /var/run/postgresql -U postgres -d "$db_name" < apps/marketing-os/scripts/postgres-disposable-regression.sql
       - name: Generate local Supabase database types
         run: npx --yes supabase@2.40.0 gen types typescript --local > apps/marketing-os/src/types/database.types.generated.ts
       - name: Verify against generated local schema types
