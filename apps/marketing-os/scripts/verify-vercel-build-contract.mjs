@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
-const expected = { '$schema': 'https://openapi.vercel.sh/vercel.json', framework: 'nextjs', buildCommand: 'npm run build' };
+const expected = { '$schema': 'https://openapi.vercel.sh/vercel.json', framework: 'nextjs', buildCommand: 'npm run build', outputDirectory: null };
 function verify(config, pkg) {
-  assert.deepEqual(config, expected, 'Marketing OS must use Next.js defaults; no static output or SPA rewrites');
+  assert.deepEqual(config, expected, 'Marketing OS must explicitly select Next.js default output; no static output or SPA rewrites');
   assert.equal(pkg.name, '@ceo-ai/marketing-os');
   assert.equal(pkg.scripts.build, 'next build');
   assert.equal(typeof pkg.dependencies.next, 'string');
@@ -13,9 +13,13 @@ function verify(config, pkg) {
 const pkg = read('../package.json');
 test('app-scoped Vercel build contract', () => verify(read('../vercel.json'), pkg));
 test('root Vite configuration is not valid for Marketing OS', () => assert.throws(() => verify(read('../../../vercel.json'), pkg)));
+const { outputDirectory: omittedOutput, ...implicitOutput } = expected;
 for (const [label, config] of [
   ['Vite framework', { ...expected, framework: 'vite' }],
   ['dist override', { ...expected, outputDirectory: 'dist' }],
+  ['implicit output selection', implicitOutput],
+  ['empty output override', { ...expected, outputDirectory: '' }],
+  ['forced .next output', { ...expected, outputDirectory: '.next' }],
   ['SPA rewrite', { ...expected, rewrites: [{source:'/(.*)',destination:'/index.html'}] }],
   ['forced export command', { ...expected, buildCommand: 'next build && next export' }],
   ['unexpected project root setting', { ...expected, rootDirectory: 'apps/marketing-os' }],
