@@ -98,6 +98,18 @@ for (const token of [
   'READY FOR USE means Approved UX/UI V4 is actually running on Production',
 ]) requireText(contract, token, 'locked V4 acceptance');
 
+
+ // Evidence-only state: visual fidelity is not proof of live readiness, identity, or a KPI trend.
+ if (home.includes('Marketing OS พร้อมใช้งาน') || /className="connection-pill ok"[^>]*>[^<]*Marketing OS/.test(home)) failures.push('dashboard: unverified Marketing OS readiness claim');
+ if (/Tanawat|Marketing Admin|className="profile-avatar"[^>]*>TC</.test(home)) failures.push('dashboard: hardcoded reference identity or role');
+ if (/<span className="notification"[^>]*>[^<]*<b>\d+<\/b>/.test(home)) failures.push('dashboard: hardcoded notification count');
+ if (/<polyline\s+points=/.test(home)) failures.push('dashboard: fabricated KPI trend');
+ requireText(home, 'Marketing OS <small>UNVERIFIED</small>', 'dashboard readiness');
+ requireText(home, 'Notifications — UNVERIFIED', 'dashboard notification truth');
+ requireText(home, 'Fixture — UNVERIFIED', 'fixture connection truth');
+ requireText(home, 'UX/UI V4</span>', 'dashboard version label');
+ if (home.includes('<small>● connected</small>')) failures.push('dashboard: fixture connection must remain unverified');
+
 if (failures.length) {
   console.error('APPROVED_UI_CONTRACT_FAIL');
   for (const failure of failures) console.error(`- ${failure}`);

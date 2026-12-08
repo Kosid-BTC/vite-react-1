@@ -36,7 +36,7 @@ const sidebarGroups: SidebarGroup[] = [
 function Sparkline({ accent }: { accent: string }) {
   return (
     <svg className={`sparkline sparkline-${accent}`} viewBox="0 0 150 34" aria-hidden="true">
-      <polyline points="2,27 18,23 32,24 47,16 62,19 76,10 91,13 108,7 123,16 138,11 148,15" />
+      <text x="75" y="21" textAnchor="middle" fill="currentColor" fontSize="9" opacity="0.65">UNAVAILABLE</text>
     </svg>
   );
 }
@@ -146,7 +146,7 @@ export default async function HomePage({ params, searchParams }: HomePageProps) 
           </div>
           <small>Workspace</small>
           <p>{data.workspace.name}</p>
-          <span className="health-line">● Workspace data connected</span>
+          <span className="health-line">{isPreviewVisualQa ? "Fixture — UNVERIFIED" : "● Workspace data connected"}</span>
           <div className="system-settings-row">⚙ System Settings</div>
         </section>
       </aside>
@@ -155,9 +155,9 @@ export default async function HomePage({ params, searchParams }: HomePageProps) 
         <header className="topbar">
           <div className="global-search" aria-label="Global search placeholder">⌕ <span>Search campaigns, content, or anything...</span></div>
           <div className="topbar-actions">
-            <span className="notification" aria-label="Notifications">♧<b>0</b></span>
-            <div className="profile-avatar" aria-hidden="true">TC</div>
-            <div className="profile-copy"><strong>Tanawat C.</strong><small>Marketing Admin</small></div>
+            <span className="notification" aria-label="Notifications — UNVERIFIED">♧<b>—</b></span>
+            <div className="profile-avatar" aria-hidden="true">—</div>
+            <div className="profile-copy"><strong>บัญชีผู้ใช้</strong><small>UNVERIFIED</small></div>
             <span className="profile-chevron" aria-hidden="true">⌄</span>
           </div>
         </header>
@@ -176,11 +176,11 @@ export default async function HomePage({ params, searchParams }: HomePageProps) 
 
           <section className="welcome-row">
             <div className="welcome-copy">
-              <h2>สวัสดีครับ Tanawat</h2>
+              <h2>สวัสดีครับ</h2>
               <p>นี่คือภาพรวมการตลาดของคุณวันนี้ พร้อมคำแนะนำจาก AI</p>
             </div>
             <div className="connection-strip" aria-label="สถานะระบบเชื่อมต่อ">
-              <span className="connection-pill ok">✓ Marketing OS พร้อมใช้งาน</span>
+              <span className="connection-pill">Marketing OS <small>UNVERIFIED</small></span>
               <span className="connection-pill"><b>◎</b> Website <small>UNVERIFIED</small></span>
               <span className="connection-pill"><b>f</b> Facebook <small>UNVERIFIED</small></span>
               <span className="connection-pill"><b>▶</b> YouTube <small>UNVERIFIED</small></span>
@@ -265,7 +265,7 @@ export default async function HomePage({ params, searchParams }: HomePageProps) 
                   {data.actions.slice(0, 5).map((action, index) => <div className="activity-item" key={action.id}><span>{index + 1}</span><div><strong>{action.title}</strong><p>{action.description || 'Workspace activity'}</p></div><small>LIVE</small></div>)}
                   {data.actions.length === 0 && <p className="empty-state">ยังไม่มีกิจกรรมล่าสุด</p>}
                 </div>
-                <div className="supabase-status-card"><span className="supabase-status-icon">↯</span><div><strong>Supabase</strong><p>Workspace data connection</p><small>● connected</small></div></div>
+                <div className="supabase-status-card"><span className="supabase-status-icon">↯</span><div><strong>Supabase</strong><p>Workspace data connection</p><small>{isPreviewVisualQa ? "UNVERIFIED" : "● connected"}</small></div></div>
               </section>
 
               <section className="panel platform-panel">
@@ -295,12 +295,12 @@ export default async function HomePage({ params, searchParams }: HomePageProps) 
                   {data.actions.slice(0, 5).map((action, index) => <div className="activity-item" key={action.id}><span>{index + 1}</span><div><strong>{action.title}</strong><p>{action.description || 'Workspace activity'}</p></div><small>LIVE</small></div>)}
                   {data.actions.length === 0 && <p className="empty-state">ยังไม่มีกิจกรรมล่าสุด</p>}
                 </div>
-                <div className="supabase-status-card"><span className="supabase-status-icon">↯</span><div><strong>Supabase</strong><p>Workspace data connection</p><small>● connected</small></div></div>
+                <div className="supabase-status-card"><span className="supabase-status-icon">↯</span><div><strong>Supabase</strong><p>Workspace data connection</p><small>{isPreviewVisualQa ? "UNVERIFIED" : "● connected"}</small></div></div>
               </section>
             </aside>
           </section>
 
-          <footer className="dashboard-footer"><span>CEO AI Thailand · Marketing OS · Reference UI V2</span><span>Powered by AI | Built for Sustainable Growth</span></footer>
+          <footer className="dashboard-footer"><span>CEO AI Thailand · Marketing OS · UX/UI V4</span><span>Powered by AI | Built for Sustainable Growth</span></footer>
         </div>
       </section>
     </main>
