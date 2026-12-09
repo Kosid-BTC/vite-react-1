@@ -24,7 +24,6 @@ const mapping: DevelopmentMappingAttestation = {
   primary: {
     projectRef: 'roprejhnhoaqlctltwfs',
     workspaceId: primaryWorkspaceId,
-    ownerUserId: 'primary-owner-1',
     consentEventId: 'primary-consent-1',
     evidenceSha256: 'a'.repeat(64),
     verifiedAt: '2026-11-14T00:00:00Z',
@@ -32,13 +31,12 @@ const mapping: DevelopmentMappingAttestation = {
   supplementary: {
     projectRef: 'tdeuyycqbbktacmxgktn',
     workspaceId: supplementaryWorkspaceId,
-    ownerUserId: 'supplementary-owner-1',
     consentEventId: 'supplementary-consent-1',
     evidenceSha256: 'b'.repeat(64),
     verifiedAt: '2026-11-14T01:00:00Z',
   },
-  reviewedByUserId: 'reviewer-user-1',
-  reviewedBy: 'independent-security-reviewer',
+  reviewEventId: 'mock-independent-review-event',
+  reviewEvidenceSha256: 'c'.repeat(64),
   expiresAt: '2026-11-16T00:00:00Z',
   revokedAt: null,
   revocationReason: null,
@@ -115,11 +113,11 @@ assert.equal(build({ ...mapping, primary: { ...mapping.primary, verifiedAt: '202
 assert.equal(build({ ...mapping, supplementary: { ...mapping.supplementary, verifiedAt: '2026-11-16T00:00:00Z' } }), null, 'future supplementary owner attestation');
 assert.equal(build({ ...mapping, primary: { ...mapping.primary, workspaceId: otherPrimaryWorkspaceId } }), null, 'primary tenant mismatch');
 assert.equal(build({ ...mapping, supplementary: { ...mapping.supplementary, workspaceId: otherSupplementaryWorkspaceId } }), null, 'supplementary tenant mismatch');
-assert.equal(build({ ...mapping, primary: { ...mapping.primary, ownerUserId: ' ' } }), null, 'missing primary owner');
+assert.equal(build({ ...mapping, primary: { ...mapping.primary, consentEventId: ' ' } }), null, 'missing primary consent event');
 assert.equal(build({ ...mapping, supplementary: { ...mapping.supplementary, consentEventId: '' } }), null, 'missing supplementary consent event');
 assert.equal(build({ ...mapping, primary: { ...mapping.primary, evidenceSha256: 'not-a-digest' } }), null, 'invalid primary evidence digest');
 assert.equal(build({ ...mapping, supplementary: { ...mapping.supplementary, evidenceSha256: 'C'.repeat(64) } }), null, 'digest must be normalized lowercase hex');
-assert.equal(build({ ...mapping, reviewedByUserId: '' }), null, 'missing reviewer identity');
+assert.equal(build({ ...mapping, reviewEventId: '' }), null, 'missing review event');
 assert.equal(build(mapping, [signal], audience, ''), null, 'missing explicit primary workspace');
 assert.equal(build(mapping, [signal], audience, primaryWorkspaceId, ''), null, 'missing explicit supplementary workspace');
 assert.equal(build(mapping, [signal], audience, 'primary-a', supplementaryWorkspaceId), null, 'malformed primary workspace UUID must fail closed');
@@ -164,4 +162,10 @@ assert.equal(build(Object.create(mapping)), null, 'inherited mapping rejected');
 assert.equal(build({ ...mapping, primary: Object.create(mapping.primary) }), null, 'inherited owner evidence rejected');
 assert.equal(buildMarketingIntelligenceSnapshot({ ...validInput, get mapping() { throw new Error('getter must not run'); } }), null, 'accessor rejected');
 assert.equal(build(mapping, [Object.create(signal)])?.signals.length, 0, 'inherited signal rejected');
+
+assert.equal(isMappingAttested({ ...mapping, primary: { ...mapping.primary, ownerUserId: 'forbidden-mock-id' } } as unknown as DevelopmentMappingAttestation, primaryWorkspaceId, supplementaryWorkspaceId, now), false, 'legacy owner identity must be rejected');
+assert.equal(isMappingAttested({ ...mapping, reviewedByUserId: 'forbidden-mock-reviewer' } as unknown as DevelopmentMappingAttestation, primaryWorkspaceId, supplementaryWorkspaceId, now), false, 'legacy reviewer identity must be rejected');
+assert.equal(isMappingAttested({ ...mapping, supplementary: { ...mapping.supplementary, email: 'forbidden@example.invalid' } } as unknown as DevelopmentMappingAttestation, primaryWorkspaceId, supplementaryWorkspaceId, now), false, 'unknown personal field must be rejected');
+assert.equal(isMappingAttested({ ...mapping, reviewEvidenceSha256: 'bad' }, primaryWorkspaceId, supplementaryWorkspaceId, now), false, 'invalid independent review digest must fail closed');
+
 console.log('PASS: CEO Back Office contract checks (dual owner evidence, expiry/revocation, audience, provenance)');

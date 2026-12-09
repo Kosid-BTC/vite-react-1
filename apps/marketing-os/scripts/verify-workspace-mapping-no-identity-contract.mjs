@@ -79,12 +79,9 @@ assert.ok(
   'Mapping SQL proposal must remain comment-only and non-executable',
 );
 
-if (/\b(?:ownerUserId|reviewedByUserId)\b/.test(intelligenceContract)) {
-  assert.ok(
-    doc.includes('incompatible with the no-identity contract'),
-    'Legacy offline owner identifiers must remain explicitly recorded as a blocker until refactored',
-  );
-}
+assert.doesNotMatch(intelligenceContract, /\b(?:ownerUserId|reviewedByUserId|reviewedBy)\b/, 'Pure mapping source must not require legacy person identifiers');
+assert.match(intelligenceContract, /hasExactOwnDataFields\(mapping,/);
+assert.match(intelligenceContract, /reviewEvidenceSha256/);
 
 assert.match(adapter, /WORKSPACE_MAPPING_UNVERIFIED/);
 assert.match(adapter, /return \{ ok: false, reason: 'WORKSPACE_MAPPING_UNVERIFIED' \}/);

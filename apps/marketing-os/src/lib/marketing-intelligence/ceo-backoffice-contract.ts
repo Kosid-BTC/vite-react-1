@@ -78,7 +78,6 @@ export type IntelligenceSnapshot = {
 export type DevelopmentOwnerConsentAttestation = {
   projectRef: 'roprejhnhoaqlctltwfs' | 'tdeuyycqbbktacmxgktn';
   workspaceId: string;
-  ownerUserId: string;
   consentEventId: string;
   evidenceSha256: string;
   verifiedAt: string;
@@ -90,12 +89,13 @@ export type DevelopmentOwnerConsentAttestation = {
  * are intentionally not accepted by this contract. A client-supplied object is NOT
  * proof: a runtime service must independently authenticate both owners, verify both
  * consent events and evidence digests, and load the record from a protected registry.
+ * Only non-identifying opaque event references and digests may cross this pure boundary.
  */
 export type DevelopmentMappingAttestation = {
   primary: DevelopmentOwnerConsentAttestation & { projectRef: 'roprejhnhoaqlctltwfs' };
   supplementary: DevelopmentOwnerConsentAttestation & { projectRef: 'tdeuyycqbbktacmxgktn' };
-  reviewedByUserId: string;
-  reviewedBy: string;
+  reviewEventId: string;
+  reviewEvidenceSha256: string;
   expiresAt: string;
   revokedAt: string | null;
   revocationReason: string | null;
@@ -117,6 +117,14 @@ const hasOwnDataFields = (value: unknown, fields: readonly string[]): boolean =>
         const descriptor = Object.getOwnPropertyDescriptor(value, key);
         return !!descriptor && Object.prototype.hasOwnProperty.call(descriptor, 'value');
       });
+  } catch { return false; }
+};
+
+// Exact mapping shape rejects legacy identity fields and any additional payload keys.
+const hasExactOwnDataFields = (value: unknown, fields: readonly string[]): boolean => {
+  try {
+    return hasOwnDataFields(value, fields)
+      && Reflect.ownKeys(value as object).length === fields.length;
   } catch { return false; }
 };
 
@@ -148,18 +156,18 @@ export function isMappingAttested(
   now: Date,
 ): boolean {
   // Runtime callers may cross this boundary with untrusted JSON despite the static type.
-  if (!mapping || !hasOwnDataFields(mapping, ['primary', 'supplementary', 'reviewedByUserId', 'reviewedBy', 'expiresAt', 'revokedAt', 'revocationReason'])) return false;
+  if (!mapping || !hasExactOwnDataFields(mapping, ['primary', 'supplementary', 'reviewEventId', 'reviewEvidenceSha256', 'expiresAt', 'revokedAt', 'revocationReason'])) return false;
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return false;
   if (!isWorkspaceUuid(primaryWorkspaceId) || !isWorkspaceUuid(supplementaryWorkspaceId)) return false;
 
   // Revocation is terminal for this attestation. Mismatched timestamp/reason pairs fail closed.
   if (mapping.revokedAt !== null || mapping.revocationReason !== null) return false;
-  if (!isNonBlank(mapping.reviewedByUserId) || !isNonBlank(mapping.reviewedBy)) return false;
+  if (!isNonBlank(mapping.reviewEventId) || !isSha256Digest(mapping.reviewEvidenceSha256)) return false;
 
   const primary = mapping.primary;
   const supplementary = mapping.supplementary;
-  const ownerFields = ['projectRef', 'workspaceId', 'ownerUserId', 'consentEventId', 'evidenceSha256', 'verifiedAt'];
-  if (!hasOwnDataFields(primary, ownerFields) || !hasOwnDataFields(supplementary, ownerFields)) return false;
+  const ownerFields = ['projectRef', 'workspaceId', 'consentEventId', 'evidenceSha256', 'verifiedAt'];
+  if (!hasExactOwnDataFields(primary, ownerFields) || !hasExactOwnDataFields(supplementary, ownerFields)) return false;
 
   // Reject non-string timestamps before Date.parse can coerce untrusted values.
   if (!isNonBlank(primary.verifiedAt) || !isNonBlank(supplementary.verifiedAt)
@@ -172,7 +180,6 @@ export function isMappingAttested(
 
   const primaryValid = primary.projectRef === 'roprejhnhoaqlctltwfs'
     && primary.workspaceId === primaryWorkspaceId
-    && isNonBlank(primary.ownerUserId)
     && isNonBlank(primary.consentEventId)
     && isSha256Digest(primary.evidenceSha256)
     && Number.isFinite(primaryVerified)
@@ -180,7 +187,6 @@ export function isMappingAttested(
 
   const supplementaryValid = supplementary.projectRef === 'tdeuyycqbbktacmxgktn'
     && supplementary.workspaceId === supplementaryWorkspaceId
-    && isNonBlank(supplementary.ownerUserId)
     && isNonBlank(supplementary.consentEventId)
     && isSha256Digest(supplementary.evidenceSha256)
     && Number.isFinite(supplementaryVerified)

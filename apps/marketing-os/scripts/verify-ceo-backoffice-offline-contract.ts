@@ -19,7 +19,6 @@ const approved: DevelopmentMappingAttestation = {
   primary: {
     projectRef: 'roprejhnhoaqlctltwfs',
     workspaceId: primaryWorkspaceId,
-    ownerUserId: 'primary-owner-a',
     consentEventId: 'primary-consent-event-a',
     evidenceSha256: 'a'.repeat(64),
     verifiedAt: '2026-11-15T00:00:00.000Z',
@@ -27,13 +26,12 @@ const approved: DevelopmentMappingAttestation = {
   supplementary: {
     projectRef: 'tdeuyycqbbktacmxgktn',
     workspaceId: supplementaryWorkspaceId,
-    ownerUserId: 'backoffice-owner-a',
     consentEventId: 'backoffice-consent-event-a',
     evidenceSha256: 'b'.repeat(64),
     verifiedAt: '2026-11-15T01:00:00.000Z',
   },
-  reviewedByUserId: 'reviewer-user-1',
-  reviewedBy: 'independent-security-reviewer',
+  reviewEventId: 'mock-independent-review-event',
+  reviewEvidenceSha256: 'c'.repeat(64),
   expiresAt: '2026-11-17T00:00:00.000Z',
   revokedAt: null,
   revocationReason: null,
@@ -90,10 +88,10 @@ assert.equal(isMappingAttested({ ...approved, revocationReason: 'missing timesta
 assert.equal(isMappingAttested({ ...approved, expiresAt: now.toISOString() }, primaryWorkspaceId, supplementaryWorkspaceId, now), false);
 assert.equal(isMappingAttested({ ...approved, primary: { ...approved.primary, projectRef: 'tdeuyycqbbktacmxgktn' } } as unknown as DevelopmentMappingAttestation, primaryWorkspaceId, supplementaryWorkspaceId, now), false);
 assert.equal(isMappingAttested({ ...approved, supplementary: { ...approved.supplementary, projectRef: 'roprejhnhoaqlctltwfs' } } as unknown as DevelopmentMappingAttestation, primaryWorkspaceId, supplementaryWorkspaceId, now), false);
-assert.equal(isMappingAttested({ ...approved, primary: { ...approved.primary, ownerUserId: '' } }, primaryWorkspaceId, supplementaryWorkspaceId, now), false);
+assert.equal(isMappingAttested({ ...approved, primary: { ...approved.primary, consentEventId: '' } }, primaryWorkspaceId, supplementaryWorkspaceId, now), false);
 assert.equal(isMappingAttested({ ...approved, supplementary: { ...approved.supplementary, consentEventId: ' ' } }, primaryWorkspaceId, supplementaryWorkspaceId, now), false);
 assert.equal(isMappingAttested({ ...approved, primary: { ...approved.primary, evidenceSha256: 'invalid' } }, primaryWorkspaceId, supplementaryWorkspaceId, now), false);
-assert.equal(isMappingAttested({ ...approved, reviewedByUserId: ' ' }, primaryWorkspaceId, supplementaryWorkspaceId, now), false);
+assert.equal(isMappingAttested({ ...approved, reviewEventId: ' ' }, primaryWorkspaceId, supplementaryWorkspaceId, now), false);
 assert.equal(isMappingAttested({ ...approved, supplementary: { ...approved.supplementary, verifiedAt: '2026-11-18T00:00:00.000Z' } }, primaryWorkspaceId, supplementaryWorkspaceId, now), false);
 assert.equal(isMappingAttested(approved, primaryWorkspaceId, '33333333-3333-4333-8333-333333333333', now), false);
 
@@ -124,4 +122,10 @@ const invalidSignals: MarketingSignal[] = [
   { ...validSignal, metric: 'gross_margin', value: 1.5, unit: 'ratio' },
 ];
 assert.equal(build({ signals: invalidSignals })?.signals.length, 0);
+
+assert.equal(isMappingAttested({ ...approved, primary: { ...approved.primary, ownerUserId: 'forbidden-mock-id' } } as unknown as DevelopmentMappingAttestation, primaryWorkspaceId, supplementaryWorkspaceId, now), false, 'legacy owner identity must be rejected');
+assert.equal(isMappingAttested({ ...approved, reviewedByUserId: 'forbidden-mock-reviewer' } as unknown as DevelopmentMappingAttestation, primaryWorkspaceId, supplementaryWorkspaceId, now), false, 'legacy reviewer identity must be rejected');
+assert.equal(isMappingAttested({ ...approved, supplementary: { ...approved.supplementary, email: 'forbidden@example.invalid' } } as unknown as DevelopmentMappingAttestation, primaryWorkspaceId, supplementaryWorkspaceId, now), false, 'unknown personal field must be rejected');
+assert.equal(isMappingAttested({ ...approved, reviewEvidenceSha256: 'bad' }, primaryWorkspaceId, supplementaryWorkspaceId, now), false, 'invalid independent review digest must fail closed');
+
 console.log('PASS: offline CEO Back Office contract regression (dual owner evidence, audience, provenance, no live access)');

@@ -6,9 +6,9 @@ const S = '22222222-2222-4222-8222-222222222222';
 const NIL = '00000000-0000-0000-0000-000000000000';
 const now = new Date('2026-12-02T12:00:00Z');
 const mk = (p, s) => ({
-  primary: { projectRef: 'roprejhnhoaqlctltwfs', workspaceId: p, ownerUserId: 'mock-owner-a', consentEventId: 'mock-consent-a', evidenceSha256: 'a'.repeat(64), verifiedAt: '2026-12-01T00:00:00Z' },
-  supplementary: { projectRef: 'tdeuyycqbbktacmxgktn', workspaceId: s, ownerUserId: 'mock-owner-b', consentEventId: 'mock-consent-b', evidenceSha256: 'b'.repeat(64), verifiedAt: '2026-12-01T01:00:00Z' },
-  reviewedByUserId: 'mock-reviewer', reviewedBy: 'mock-reviewer', expiresAt: '2026-12-03T00:00:00Z', revokedAt: null, revocationReason: null,
+  primary: { projectRef: 'roprejhnhoaqlctltwfs', workspaceId: p, consentEventId: 'mock-consent-a', evidenceSha256: 'a'.repeat(64), verifiedAt: '2026-12-01T00:00:00Z' },
+  supplementary: { projectRef: 'tdeuyycqbbktacmxgktn', workspaceId: s, consentEventId: 'mock-consent-b', evidenceSha256: 'b'.repeat(64), verifiedAt: '2026-12-01T01:00:00Z' },
+  reviewEventId: 'mock-review-event', reviewEvidenceSha256: 'c'.repeat(64), expiresAt: '2026-12-03T00:00:00Z', revokedAt: null, revocationReason: null,
 });
 const cases = [
   ['valid', P,S,true], ['primary nil',NIL,S,false], ['supplementary nil',P,NIL,false], ['both nil',NIL,NIL,false],
@@ -52,6 +52,10 @@ const snapshot = mapping => buildMarketingIntelligenceSnapshot({primaryWorkspace
 for (const [label, mutate] of [
   ['inherited envelope', x => Object.create(x)],
   ['inherited owner', x => ({...x, primary:Object.create(x.primary)})],
+  ['legacy primary identity', x => ({...x, primary:{...x.primary,ownerUserId:'forbidden-mock-id'}})],
+  ['legacy reviewer identity', x => ({...x,reviewedByUserId:'forbidden-mock-id'})],
+  ['unknown nested identity', x => ({...x, supplementary:{...x.supplementary,email:'forbidden@example.invalid'}})],
+  ['invalid review evidence', x => ({...x, reviewEvidenceSha256:'bad'})],
   ['missing consent', x => ({...x, primary:{...x.primary,consentEventId:''}})],
   ['future verification', x => ({...x, primary:{...x.primary,verifiedAt:'2026-12-03T00:00:00Z'}})],
 ]) {
