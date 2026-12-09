@@ -75,6 +75,9 @@ export default function ContentLibrary({ data, onUpdate }: { data: AppData; onUp
         savePending(it.id, null); setVidBusy(''); setMsg(`${it.title}: ${p.reason}`); return;
       }
       fails = 0;
+      if (p.status === 'FAILED') {
+        savePending(it.id, null); setVidBusy(''); setMsg(`${it.title}: ผู้ให้บริการสร้างวิดีโอไม่สำเร็จ ลองใหม่อีกครั้ง`); return;
+      }
       if (p.status === 'COMPLETED' && p.videoUrl) {
         savePending(it.id, null);
         setVids(v => ({ ...v, [it.id]: p.videoUrl! })); setVidBusy(''); setMsg('');
