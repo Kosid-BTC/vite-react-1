@@ -3,7 +3,7 @@ import type { AppData, MarketingChannelType } from '../types';
 import { checkGuardrails, newContentItem, transition, type ContentItem, type ContentStatus } from '../lib/contentLibrary';
 import { track } from '../lib/analytics';
 import { generateImage } from '../lib/contentImage';
-import { startVideo, pollVideo, POLL_INTERVAL_MS, POLL_MAX_MS } from '../lib/contentVideo';
+import { startVideo, pollVideo, loadPending, savePending, POLL_INTERVAL_MS, POLL_MAX_MS, POLL_MAX_FAILS } from '../lib/contentVideo';
 import { INTEGRATIONS } from '../config';
 
 const STATUS_LABEL: Record<ContentStatus, string> = { draft: 'ร่าง', review: 'รออนุมัติ', approved: 'อนุมัติแล้ว', published: 'เผยแพร่แล้ว', rejected: 'ตีกลับ' };
@@ -29,7 +29,7 @@ export default function ContentLibrary({ data, onUpdate }: { data: AppData; onUp
   const [vidBusy, setVidBusy] = useState('');
   const [vids, setVids] = useState<Record<string, string>>({}); // URL วิดีโอร่าง (หมดอายุ — ให้ดาวน์โหลดเก็บ) ไม่เก็บใน AppData
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  const watching = useRef(new Set<string>()); // กันเฝ้างานเดียวกันซ้อน (StrictMode mount ซ้ำ)
   const [imgs, setImgs] = useState<Record<string, string>>({}); // ภาพร่างอยู่ในหน่วยความจำเท่านั้น ไม่เก็บใน AppData
 
   const save = (list: ContentItem[]) => onUpdate({ ...data, contentLibrary: list });
@@ -56,6 +56,35 @@ export default function ContentLibrary({ data, onUpdate }: { data: AppData; onUp
     track('content_image_generated', { channel: it.channel });
   }
 
+  /** รอผลงานวิดีโอ: ทนเน็ตสะดุด (ล้มติดกัน POLL_MAX_FAILS ครั้งถึงยอมแพ้) · ต่อจากงานค้างได้ผ่าน t0 เดิม */
+  async function watchVideo(it: ContentItem, jobId: string, t0: number) {
+    if (watching.current.has(it.id)) return;
+    watching.current.add(it.id);
+    try { await watchLoop(it, jobId, t0); } finally { watching.current.delete(it.id); }
+  }
+
+  async function watchLoop(it: ContentItem, jobId: string, t0: number) {
+    setVidBusy(it.id);
+    let fails = 0;
+    while (alive.current && Date.now() - t0 < POLL_MAX_MS) {
+      await new Promise(r => setTimeout(r, POLL_INTERVAL_MS));
+      if (!alive.current) return; // ออกจากหน้า: งานยังค้างใน storage ต่อได้ตอนกลับมา
+      const p = await pollVideo(jobId);
+      if (!p.ok) {
+        if (++fails < POLL_MAX_FAILS) continue;
+        savePending(it.id, null); setVidBusy(''); setMsg(`${it.title}: ${p.reason}`); return;
+      }
+      fails = 0;
+      if (p.status === 'COMPLETED' && p.videoUrl) {
+        savePending(it.id, null);
+        setVids(v => ({ ...v, [it.id]: p.videoUrl! })); setVidBusy(''); setMsg('');
+        track('content_video_ready', { channel: it.channel });
+        return;
+      }
+    }
+    if (alive.current) { savePending(it.id, null); setVidBusy(''); setMsg(`${it.title}: วิดีโอยังไม่เสร็จภายในเวลาที่กำหนด ลองใหม่ภายหลัง`); }
+  }
+
   async function makeVideo(it: ContentItem) {
     setVidBusy(it.id); setMsg('');
     const st = await startVideo(it);
@@ -63,19 +92,24 @@ export default function ContentLibrary({ data, onUpdate }: { data: AppData; onUp
     track('content_video_started', { channel: it.channel });
     setMsg(`${it.title}: กำลังสร้างวิดีโอ (ใช้เวลาประมาณ 1–3 นาที) · เหลือโควตาวันนี้ ${st.remaining} คลิป`);
     const t0 = Date.now();
-    while (alive.current && Date.now() - t0 < POLL_MAX_MS) {
-      await new Promise(r => setTimeout(r, POLL_INTERVAL_MS));
-      if (!alive.current) return;
-      const p = await pollVideo(st.statusUrl, st.responseUrl);
-      if (!p.ok) { setVidBusy(''); setMsg(`${it.title}: ${p.reason}`); return; }
-      if (p.status === 'COMPLETED' && p.videoUrl) {
-        setVids(v => ({ ...v, [it.id]: p.videoUrl! })); setVidBusy(''); setMsg('');
-        track('content_video_ready', { channel: it.channel });
-        return;
+    savePending(it.id, { jobId: st.jobId, t0 });
+    await watchVideo(it, st.jobId, t0);
+  }
+
+  // ต่องานที่ค้างอยู่ (รีเฟรช/กลับมาหน้านี้) — alive ต้องตั้ง true ทุกครั้งที่ mount (รวมรอบ StrictMode)
+  useEffect(() => {
+    alive.current = true;
+    if (INTEGRATIONS.videoGenLive) {
+      const pend = loadPending();
+      for (const it of items) {
+        const pv = pend[it.id];
+        if (pv && Date.now() - pv.t0 < POLL_MAX_MS) void watchVideo(it, pv.jobId, pv.t0);
+        else if (pv) savePending(it.id, null);
       }
     }
-    if (alive.current) { setVidBusy(''); setMsg(`${it.title}: วิดีโอยังไม่เสร็จภายในเวลาที่กำหนด ลองใหม่ภายหลัง`); }
-  }
+    return () => { alive.current = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <div className="mkt-section">

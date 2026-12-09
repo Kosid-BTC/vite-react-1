@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildVideoPrompt, startVideo } from '../contentVideo';
 import { newContentItem } from '../contentLibrary';
 
@@ -16,5 +16,17 @@ describe('contentVideo (gated off by default)', () => {
   });
   it('truncates very long topics', () => {
     expect(buildVideoPrompt('x'.repeat(2000), 'y').length).toBeLessThan(900);
+  });
+});
+
+import { loadPending, savePending } from '../contentVideo';
+describe('pending video jobs storage', () => {
+  it('saves, loads and clears a pending job', () => {
+    const mem: Record<string, string> = {};
+    vi.stubGlobal('localStorage', { getItem: (k: string) => mem[k] ?? null, setItem: (k: string, v: string) => { mem[k] = v; }, removeItem: (k: string) => { delete mem[k]; } });
+    savePending('a', { jobId: 'j1', t0: 1 });
+    expect(loadPending().a).toEqual({ jobId: 'j1', t0: 1 });
+    savePending('a', null);
+    expect(loadPending().a).toBeUndefined();
   });
 });
