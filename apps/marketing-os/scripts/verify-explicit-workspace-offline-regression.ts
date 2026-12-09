@@ -13,7 +13,6 @@ const mapping: DevelopmentMappingAttestation = {
   primary: {
     projectRef: 'roprejhnhoaqlctltwfs',
     workspaceId: primary,
-    ownerUserId: 'tenant-a-primary-owner',
     consentEventId: 'primary-consent-a',
     evidenceSha256: 'a'.repeat(64),
     verifiedAt: '2026-11-18T00:00:00.000Z',
@@ -21,13 +20,12 @@ const mapping: DevelopmentMappingAttestation = {
   supplementary: {
     projectRef: 'tdeuyycqbbktacmxgktn',
     workspaceId: secondary,
-    ownerUserId: 'tenant-a-backoffice-owner',
     consentEventId: 'supplementary-consent-a',
     evidenceSha256: 'b'.repeat(64),
     verifiedAt: '2026-11-18T01:00:00.000Z',
   },
-  reviewedByUserId: 'reviewer-user-a',
-  reviewedBy: 'independent-security-reviewer',
+  reviewEventId: 'mock-independent-review-event',
+  reviewEvidenceSha256: 'c'.repeat(64),
   expiresAt: '2026-11-20T00:00:00.000Z',
   revokedAt: null,
   revocationReason: null,
@@ -55,11 +53,15 @@ assert.equal(build({ primaryWorkspaceId: '33333333-3333-4333-8333-333333333333' 
 assert.equal(build({ supplementaryWorkspaceId: '44444444-4444-4444-8444-444444444444' }), null, 'first supplementary workspace fallback must deny');
 
 // MAP-02 / MAP-04: both independent owner proofs are required; malformed evidence must deny.
-assert.equal(build({ mapping: { ...mapping, supplementary: { ...mapping.supplementary, ownerUserId: '' } } }), null, 'missing supplementary owner proof must deny');
+assert.equal(build({ mapping: { ...mapping, supplementary: { ...mapping.supplementary, consentEventId: '' } } }), null, 'missing supplementary consent event must deny');
 assert.equal(build({ mapping: { ...mapping, primary: { ...mapping.primary, consentEventId: '' } } }), null, 'missing primary consent event must deny');
 assert.equal(build({ mapping: { ...mapping, primary: { ...mapping.primary, evidenceSha256: 'forged' } } }), null, 'forged primary evidence digest must deny');
 assert.equal(build({ mapping: { ...mapping, supplementary: { ...mapping.supplementary, evidenceSha256: 'f'.repeat(63) } } }), null, 'wrong digest length must deny');
-assert.equal(build({ mapping: { ...mapping, reviewedByUserId: '' } }), null, 'missing reviewer identity must deny');
+assert.equal(build({ mapping: { ...mapping, reviewEventId: '' } }), null, 'missing review event must deny');
+
+assert.equal(build({ mapping: { ...mapping, reviewEvidenceSha256: 'invalid' } }), null, 'invalid review evidence digest must deny');
+assert.equal(build({ mapping: { ...mapping, supplementary: { ...mapping.supplementary, ownerUserId: 'legacy-mock-id' } } }), null, 'legacy identity field must deny');
+assert.equal(build({ mapping: { ...mapping, reviewedByUserId: 'legacy-mock-reviewer' } }), null, 'legacy reviewer identity must deny');
 
 // MAP-05 / MAP-06 / MAP-07: expiration, revocation, and cross-tenant mismatch.
 assert.equal(build({ now: new Date(mapping.expiresAt) }), null, 'expiry boundary must deny');
