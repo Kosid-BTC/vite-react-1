@@ -168,4 +168,14 @@ assert.equal(isMappingAttested({ ...mapping, reviewedByUserId: 'forbidden-mock-r
 assert.equal(isMappingAttested({ ...mapping, supplementary: { ...mapping.supplementary, email: 'forbidden@example.invalid' } } as unknown as DevelopmentMappingAttestation, primaryWorkspaceId, supplementaryWorkspaceId, now), false, 'unknown personal field must be rejected');
 assert.equal(isMappingAttested({ ...mapping, reviewEvidenceSha256: 'bad' }, primaryWorkspaceId, supplementaryWorkspaceId, now), false, 'invalid independent review digest must fail closed');
 
+// Strict field allowlist: no person identifiers may transit the pure snapshot boundary.
+assert.equal(buildMarketingIntelligenceSnapshot({ ...validInput, email: 'synthetic@example.invalid' }), null, 'unknown envelope field rejected');
+assert.equal(buildMarketingIntelligenceSnapshot({ ...validInput, audience: { ...audience, ownerUserId: 'synthetic-id' } }), null, 'unknown audience field rejected');
+const extraSignal = { ...signal, customerId: 'synthetic-id' };
+const extraEvidence = { ...signal, evidence: { ...evidence, email: 'synthetic@example.invalid' } };
+assert.equal(build(mapping, [extraSignal])?.signals.length, 0, 'unknown signal field rejected');
+assert.equal(build(mapping, [extraEvidence])?.signals.length, 0, 'unknown evidence field rejected');
+assert.deepEqual(build(mapping, [extraSignal, extraEvidence, signal])?.signals, [signal], 'valid aggregate preserved, invalid rows excluded');
+assert.deepEqual(build(mapping, [extraSignal])?.unavailableMetrics, ['revenue', 'gross_margin', 'customer_count', 'repeat_purchase_rate'], 'rejected aggregate is not evidence');
+
 console.log('PASS: CEO Back Office contract checks (dual owner evidence, expiry/revocation, audience, provenance)');

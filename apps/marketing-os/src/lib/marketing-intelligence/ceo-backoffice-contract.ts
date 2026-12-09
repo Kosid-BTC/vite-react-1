@@ -129,7 +129,7 @@ const hasExactOwnDataFields = (value: unknown, fields: readonly string[]): boole
 };
 
 const isAudienceContext = (value: unknown): value is AudienceContext => {
-  if (!hasOwnDataFields(value, ['segmentCode', 'onboardingStage', 'hasVerifiedBusinessSignals'])) return false;
+  if (!hasExactOwnDataFields(value, ['segmentCode', 'onboardingStage', 'hasVerifiedBusinessSignals'])) return false;
   const context = value as Partial<AudienceContext>;
   return (context.segmentCode === 'employee'
       || context.segmentCode === 'graduate'
@@ -202,7 +202,7 @@ export function isMappingAttested(
 /** Explicitly preserve missing metrics; never fabricate business KPIs. */
 export function buildMarketingIntelligenceSnapshot(input: unknown): IntelligenceSnapshot | null {
   // The public boundary accepts unknown because runtime JSON is not protected by TypeScript types.
-  if (!hasOwnDataFields(input, ['primaryWorkspaceId', 'supplementaryWorkspaceId', 'audience', 'mapping', 'now', 'signals'])) return null;
+  if (!hasExactOwnDataFields(input, ['primaryWorkspaceId', 'supplementaryWorkspaceId', 'audience', 'mapping', 'now', 'signals'])) return null;
   const candidate = input as {
     primaryWorkspaceId?: unknown;
     supplementaryWorkspaceId?: unknown;
@@ -233,14 +233,14 @@ export function buildMarketingIntelligenceSnapshot(input: unknown): Intelligence
   // A malformed collection fails closed; malformed individual rows are excluded.
   if (!Array.isArray(candidate.signals)) return null;
   const signals = candidate.signals.filter((candidateSignal): candidateSignal is MarketingSignal => {
-    if (!hasOwnDataFields(candidateSignal, ['metric', 'value', 'unit', 'periodStart', 'periodEnd', 'evidence'])) return false;
+    if (!hasExactOwnDataFields(candidateSignal, ['metric', 'value', 'unit', 'periodStart', 'periodEnd', 'evidence'])) return false;
     const s = candidateSignal as Partial<MarketingSignal>;
     if (typeof s.metric !== 'string' || !allowed.includes(s.metric as MarketingSignal['metric'])) return false;
     if (typeof s.value !== 'number' || !Number.isFinite(s.value) || s.value < 0) return false;
     if (!isNonBlank(s.periodStart) || !isNonBlank(s.periodEnd)) return false;
     if (!isNonBlank(s.unit)) return false;
     const evidence = s.evidence;
-    if (!hasOwnDataFields(evidence, ['sourceProject', 'sourceTable', 'sourceRecordId', 'observedAt'])) return false;
+    if (!hasExactOwnDataFields(evidence, ['sourceProject', 'sourceTable', 'sourceRecordId', 'observedAt'])) return false;
     const e = evidence as Partial<Evidence>;
     if (e.sourceProject !== 'ceo-ai-backoffice'
       || !isNonBlank(e.sourceTable)
