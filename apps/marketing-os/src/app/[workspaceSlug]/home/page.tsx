@@ -262,8 +262,7 @@ export default async function HomePage({ params, searchParams }: HomePageProps) 
               <section className="panel recent-panel mobile-dashboard-panel">
                 <div className="panel-heading compact"><h2>Recent Activity</h2><span>ทั้งหมด</span></div>
                 <div className="activity-list">
-                  {data.actions.slice(0, 5).map((action, index) => <div className="activity-item" key={action.id}><span>{index + 1}</span><div><strong>{action.title}</strong><p>{action.description || 'Workspace activity'}</p></div><small>LIVE</small></div>)}
-                  {data.actions.length === 0 && <p className="empty-state">ยังไม่มีกิจกรรมล่าสุด</p>}
+                  <p className="empty-state" data-activity-evidence="unavailable">UNAVAILABLE — ยังไม่มีหลักฐานกิจกรรมล่าสุดที่ตรวจสอบได้</p>
                 </div>
                 <div className="supabase-status-card"><span className="supabase-status-icon">↯</span><div><strong>Supabase</strong><p>Workspace data connection</p><small>{isPreviewVisualQa ? "UNVERIFIED" : "● connected"}</small></div></div>
               </section>
@@ -292,8 +291,7 @@ export default async function HomePage({ params, searchParams }: HomePageProps) 
               <section className="panel recent-panel">
                 <div className="panel-heading compact"><h2>Recent Activity</h2><span>ทั้งหมด</span></div>
                 <div className="activity-list">
-                  {data.actions.slice(0, 5).map((action, index) => <div className="activity-item" key={action.id}><span>{index + 1}</span><div><strong>{action.title}</strong><p>{action.description || 'Workspace activity'}</p></div><small>LIVE</small></div>)}
-                  {data.actions.length === 0 && <p className="empty-state">ยังไม่มีกิจกรรมล่าสุด</p>}
+                  <p className="empty-state" data-activity-evidence="unavailable">UNAVAILABLE — ยังไม่มีหลักฐานกิจกรรมล่าสุดที่ตรวจสอบได้</p>
                 </div>
                 <div className="supabase-status-card"><span className="supabase-status-icon">↯</span><div><strong>Supabase</strong><p>Workspace data connection</p><small>{isPreviewVisualQa ? "UNVERIFIED" : "● connected"}</small></div></div>
               </section>

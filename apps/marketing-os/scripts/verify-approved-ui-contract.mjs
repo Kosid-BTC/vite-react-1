@@ -110,6 +110,12 @@ for (const token of [
  requireText(home, 'UX/UI V4</span>', 'dashboard version label');
  if (home.includes('<small>● connected</small>')) failures.push('dashboard: fixture connection must remain unverified');
 
+// Open recommendations are not an event log; retain both V4 panels without inventing live activity.
+const activityPanels = Array.from(home.matchAll(/className="activity-list">([\s\S]*?)<\/div>\s*<div className="supabase-status-card">/g), m => m[1]);
+if (activityPanels.length !== 2 || !activityPanels.every(p => p.includes('data-activity-evidence="unavailable"') && !/data\.actions|<small>LIVE<\/small>/.test(p))) {
+  failures.push('dashboard: recent activity must remain evidence-only in both responsive panels');
+}
+
 if (failures.length) {
   console.error('APPROVED_UI_CONTRACT_FAIL');
   for (const failure of failures) console.error(`- ${failure}`);
