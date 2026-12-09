@@ -7,10 +7,13 @@
 // Secrets: FAL_KEY · (ออปชัน) VIDEO_MODEL (default fal-ai/ltx-video) · VIDEO_DAILY_LIMIT (default 3)
 // Migration: 20261126000000_content_video_jobs.sql ต้อง apply ก่อน
 //
+// หมายเหตุ: กฎ "สร้างได้เฉพาะเนื้อหาที่อนุมัติแล้ว" + guardrail เป็นกฎ workflow ฝั่ง client (เนื้อหาเก็บใน AppData ฝั่งผู้ใช้)
+//   server บังคับเฉพาะ: ล็อกอิน · ความยาว prompt · โควตา/วัน/ผู้ใช้ — ผู้ใช้ที่เรียก API ตรงข้าม workflow อนุมัติได้ แต่ไม่เกินโควตา
+//
 // Body:   { action: "start", prompt: string }
 //      |  { action: "poll", jobId: string }   (URL ของ provider เก็บฝั่ง server ผูกกับ user_id)
 // Return: start → { ok: true, jobId, remaining }
-//         poll  → { ok: true, status: "IN_QUEUE"|"IN_PROGRESS"|"COMPLETED", videoUrl?: string }
+//         poll  → { ok: true, status: "IN_QUEUE"|"IN_PROGRESS"|"COMPLETED"|"FAILED", videoUrl?: string }
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -18,7 +21,9 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const FAL_KEY = Deno.env.get("FAL_KEY") ?? "";
 const MODEL = Deno.env.get("VIDEO_MODEL") ?? "fal-ai/ltx-video";
-const DAILY_LIMIT = Math.max(0, Number(Deno.env.get("VIDEO_DAILY_LIMIT") ?? "3") || 3);
+// 0 = ปิดการสร้างวิดีโอ (ใช้เป็นสวิตช์ฉุกเฉินได้) · ค่าว่าง/ไม่ใช่ตัวเลข = ค่าเริ่มต้น 3
+const LIMIT_RAW = (Deno.env.get("VIDEO_DAILY_LIMIT") ?? "").trim();
+const DAILY_LIMIT = LIMIT_RAW !== "" && Number.isFinite(Number(LIMIT_RAW)) ? Math.max(0, Math.floor(Number(LIMIT_RAW))) : 3;
 const MAX_PROMPT = 800;
 const FAL_QUEUE = "https://queue.fal.run/";
 
@@ -101,12 +106,14 @@ Deno.serve(async (req) => {
     const sj = await s.json().catch(() => ({})) as Record<string, unknown>;
     if (!s.ok) return json({ error: "provider_error", status: s.status }, 502);
     const status = String(sj.status ?? "");
-    if (status !== "COMPLETED") return json({ ok: true, status: status === "IN_PROGRESS" ? "IN_PROGRESS" : "IN_QUEUE" });
+    if (status === "IN_QUEUE" || status === "IN_PROGRESS") return json({ ok: true, status });
+    // สถานะอื่นที่ไม่ใช่ COMPLETED (FAILED/CANCELED/ไม่รู้จัก) = งานจบแบบไม่สำเร็จ → บอก client ให้หยุดรอ ไม่ใช่รอคิวต่อ
+    if (status !== "COMPLETED") return json({ ok: true, status: "FAILED" });
     let rr: Response;
     try { rr = await fetch(job.response_url, { headers, signal: AbortSignal.timeout(20_000) }); } catch { return json({ error: "provider_unreachable" }, 502); }
     const out = await rr.json().catch(() => null);
     const videoUrl = rr.ok ? findVideoUrl(out) : null;
-    if (!videoUrl) return json({ error: "no_video_in_result" }, 502);
+    if (!videoUrl) return json({ ok: true, status: "FAILED" });
     return json({ ok: true, status: "COMPLETED", videoUrl });
   }
 

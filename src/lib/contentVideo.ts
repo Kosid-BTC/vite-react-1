@@ -31,7 +31,7 @@ export function buildVideoPrompt(title: string, body: string): string {
 }
 
 export type VideoStart = { ok: true; jobId: string; remaining: number } | { ok: false; reason: string };
-export type VideoPoll = { ok: true; status: 'IN_QUEUE' | 'IN_PROGRESS' | 'COMPLETED'; videoUrl?: string } | { ok: false; reason: string };
+export type VideoPoll = { ok: true; status: 'IN_QUEUE' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED'; videoUrl?: string } | { ok: false; reason: string };
 
 const REASONS: Record<string, string> = {
   daily_limit_reached: 'ครบโควตาวิดีโอของวันนี้แล้ว ลองใหม่พรุ่งนี้',
@@ -53,7 +53,7 @@ export async function startVideo(item: Pick<ContentItem, 'title' | 'body' | 'sta
 }
 
 export async function pollVideo(jobId: string): Promise<VideoPoll> {
-  const res = await invokeFn<{ ok?: boolean; status?: 'IN_QUEUE' | 'IN_PROGRESS' | 'COMPLETED'; videoUrl?: string; error?: string }>(
+  const res = await invokeFn<{ ok?: boolean; status?: 'IN_QUEUE' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED'; videoUrl?: string; error?: string }>(
     'content-video', { body: { action: 'poll', jobId } }, 30_000);
   const d = res?.data;
   if (!d?.ok || !d.status) return { ok: false, reason: 'ตรวจสถานะวิดีโอไม่สำเร็จ' };
