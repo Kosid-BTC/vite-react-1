@@ -37,4 +37,5 @@ if (failed.length > 0) {
   process.exit(1);
 }
 
+await import('./verify-middleware-auth-boundary.mjs');
 console.log('AUTH_RECOVERY_CONTRACT = VERIFIED PASS');

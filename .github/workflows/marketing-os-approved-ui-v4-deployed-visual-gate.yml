@@ -69,28 +69,11 @@ jobs:
           grep -q "$VERCEL_PROJECT_ID" .vercel/project.json
           echo "AUTHORITATIVE_VERCEL_PROJECT=ceo-ai-marketing-os"
 
-      - name: Inject verified public Supabase config
+      - name: Verify Development-only Preview config (no Production fallback)
         run: |
           set -euo pipefail
-          git fetch origin 'ops/deploy-rc-2bd740b9:refs/remotes/origin/ops/deploy-rc-2bd740b9' --depth=1
-          python - <<'PY'
-          import re, subprocess
-          from pathlib import Path
-          source = subprocess.check_output(['git','show','refs/remotes/origin/ops/deploy-rc-2bd740b9:.github/workflows/deploy-marketing-os-rc-production.yml'], text=True)
-          url = re.search(r'SUPABASE_PUBLIC_URL:\s*(\S+)', source)
-          key = re.search(r'SUPABASE_PUBLISHABLE_KEY:\s*(\S+)', source)
-          if not url or not key: raise SystemExit('verified Supabase public config unavailable')
-          url = url.group(1).strip().strip('"').strip("'")
-          key = key.group(1).strip().strip('"').strip("'")
-          if not url.startswith('https://') or not key.startswith('sb_publishable_'): raise SystemExit('unexpected public config format')
-          p = Path('apps/marketing-os/.vercel/.env.preview.local')
-          old = p.read_text() if p.exists() else ''
-          kept = [x for x in old.splitlines() if not x.startswith('NEXT_PUBLIC_SUPABASE_URL=') and not x.startswith('NEXT_PUBLIC_SUPABASE_ANON_KEY=')]
-          kept += [f'NEXT_PUBLIC_SUPABASE_URL="{url}"', f'NEXT_PUBLIC_SUPABASE_ANON_KEY="{key}"']
-          p.write_text('\n'.join(kept) + '\n')
-          print('SUPABASE_PREVIEW_PUBLIC_CONFIG=VERIFIED')
-          PY
-
+          node --test apps/marketing-os/scripts/verify-preview-supabase-isolation.test.mjs
+          node apps/marketing-os/scripts/verify-preview-supabase-isolation.mjs apps/marketing-os/.vercel/.env.preview.local
       - name: Build exact-SHA preview
         working-directory: apps/marketing-os
         run: npx --yes vercel@59.11.7 build --scope="$VERCEL_TEAM_SLUG" --token="$VERCEL_TOKEN"
@@ -143,14 +126,21 @@ jobs:
           if (!deployment || !sha || !process.env.VERCEL_TOKEN || !team) throw new Error('Missing deployed visual QA inputs');
 
           const contract = JSON.parse(await readFile('config/approved-ui-v4-visual-fingerprints.json', 'utf8'));
-          const main = contract.sources.find((source) => source.key === 'main');
-          const variant = contract.sources.find((source) => source.key === 'variant');
-          const duplicate = contract.sources.find((source) => source.key === 'main-duplicate-confirmation');
-          if (!main || !variant || !duplicate) throw new Error('Approved screenshot fingerprint contract incomplete');
-          if (main.sha256 !== 'db7bbd69b7646d4a81156c6c6b01d83a4f107302fd94fb3601ff02994f8fa2c6') throw new Error('Main approved screenshot authority hash drifted');
-          if (variant.sha256 !== '609493e33900606862e9e73c413ddf2b9d10b32600a957b20d58351a9d56d738') throw new Error('Variant approved screenshot authority hash drifted');
-          if (duplicate.duplicateOf !== 'main') throw new Error('Duplicate approved screenshot confirmation drifted');
-          if (contract.method.width !== 24 || contract.method.height !== 16 || contract.method.blurRadius !== 6) throw new Error('Visual fingerprint method drifted');
+          function validateLockedManifest(contract) {
+            const expected = [
+              {key:"main", filename:"0D291464-3F4B-4AD2-B7BE-C5409EC56B4F(6).jpeg", libraryFileId:"libfile_c6e93128754081919581bba7b947b47b", sha256:"db7bbd69b7646d4a81156c6c6b01d83a4f107302fd94fb3601ff02994f8fa2c6"},
+              {key:"variant", filename:"4C6D6E63-535F-4E43-BD88-FD10F31624DC(4).jpeg", libraryFileId:"libfile_132cb5d89084819195666882aad11e2f", sha256:"609493e33900606862e9e73c413ddf2b9d10b32600a957b20d58351a9d56d738"}
+            ];
+            if (!Array.isArray(contract.sources) || contract.sources.length !== expected.length) throw new Error("Exactly two locked sources required");
+            if (contract.method.width !== 24 || contract.method.height !== 16 || contract.method.blurRadius !== 6) throw new Error("Visual fingerprint method drifted");
+            for (const [i, source] of contract.sources.entries()) {
+              for (const [key,value] of Object.entries(expected[i])) if (source[key] !== value) throw new Error("Locked source identity mismatch: " + key);
+              if (source.width !== 1536 || source.height !== 1024 || source.duplicateOf !== undefined) throw new Error("Locked source dimensions or duplicate mismatch");
+              if (!Array.isArray(source.fingerprint) || source.fingerprint.length !== 384 || !source.fingerprint.every(v=>Number.isInteger(v)&&v>=0&&v<=255)) throw new Error("Invalid fingerprint shape");
+            }
+            return contract.sources;
+          }
+          const [main, variant] = validateLockedManifest(contract);
 
           const mime = (url, resourceType) => {
             const ext = extname(new URL(url).pathname).toLowerCase();
@@ -228,7 +218,12 @@ jobs:
               if (!(await page.locator(`${selector}:visible`).isVisible())) throw new Error(`Approved desktop missing ${selector}`);
             }
 
+            const assertCaptureDimensions = async (png, width, height) => {
+            const metadata = await sharp(png).metadata();
+            if (metadata.width !== width || metadata.height !== height) throw new Error(`Fixture screenshot dimensions mismatch: expected ${width}x${height}, got ${metadata.width}x${metadata.height}`);
+          };
             const desktop = await page.screenshot({ path: 'deployed-visual-qa-artifacts/desktop-1536x1024.png', fullPage: false });
+            await assertCaptureDimensions(desktop, 1536, 1024);
             const deployed = await deployedFingerprint(desktop);
             const mainMse = normalizedMse(deployed, main.fingerprint);
             const variantMse = normalizedMse(deployed, variant.fingerprint);
@@ -250,12 +245,13 @@ jobs:
             if (!(await mobileTitle.isVisible()) || (await mobileTitle.textContent())?.trim() !== 'CEO AI Thailand') throw new Error('CEO AI title branding missing on mobile');
             const mobileLogoBackground = await page.locator('.topbar:visible').evaluate((node) => getComputedStyle(node, '::before').backgroundImage);
             if (!mobileLogoBackground.includes('ceo-ai-reference-logo.svg')) throw new Error('CEO AI logo branding missing on mobile');
-            await page.screenshot({ path: 'deployed-visual-qa-artifacts/mobile-390x844.png', fullPage: true });
+            const mobile = await page.screenshot({ path: 'deployed-visual-qa-artifacts/mobile-390x844.png', fullPage: false });
+            await assertCaptureDimensions(mobile, 390, 844);
 
             console.log(`DEPLOYED_VISUAL_QA_SHA=${sha}`);
-            console.log('DEPLOYED_VISUAL_STRUCTURE=PASS');
-            console.log('DEPLOYED_APPROVED_SOURCE_FIDELITY=PASS');
-            console.log('APPROVED_SOURCE_CONTRACT=0D291464-3F4B-4AD2-B7BE-C5409EC56B4F.jpeg|4C6D6E63-535F-4E43-BD88-FD10F31624DC.jpeg|0D291464-3F4B-4AD2-B7BE-C5409EC56B4F(1).jpeg');
+            console.log('FIXTURE_VISUAL_STRUCTURE=PASS');
+            console.log('FIXTURE_REFERENCE_FIDELITY=PASS');
+            console.log('LOCKED_FIXTURE_REFERENCE_CONTRACT=0D291464-3F4B-4AD2-B7BE-C5409EC56B4F(6).jpeg|4C6D6E63-535F-4E43-BD88-FD10F31624DC(4).jpeg');
           } finally {
             await browser.close();
           }
@@ -269,3 +265,9 @@ jobs:
           path: apps/marketing-os/deployed-visual-qa-artifacts/*.png
           if-no-files-found: error
           retention-days: 7
+
+      - name: Enforce authenticated visual acceptance boundary
+        if: always()
+        run: |
+          echo '::error::Fixture-only captures cannot satisfy the mandatory authenticated exact-SHA Preview visual acceptance gate. Authenticated desktop/mobile evidence and provenance are required.'
+          exit 1

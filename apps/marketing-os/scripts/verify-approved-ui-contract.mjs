@@ -12,6 +12,10 @@ const loginCss = read('src/app/approved-login-v6.css');
 const contract = read('APPROVED_UI_V4_SOURCE.md');
 
 const failures = [];
+const lockedReferenceImages = ['0D291464-3F4B-4AD2-B7BE-C5409EC56B4F(6).jpeg', '4C6D6E63-535F-4E43-BD88-FD10F31624DC(4).jpeg'];
+const lockedLibraryIds = ['libfile_c6e93128754081919581bba7b947b47b', 'libfile_132cb5d89084819195666882aad11e2f'];
+// Reject any alternate reference filenames; this static gate is not live visual evidence.
+if (/\bIMG_178[89]\.jpeg\b/i.test(contract)) failures.push('contract: superseded reference filename is forbidden');
 const requireText = (source, token, label) => {
   if (!source.includes(token)) failures.push(`${label}: missing ${token}`);
 };
@@ -81,9 +85,14 @@ requireText(loginCss, '.approved-login-shell', 'login css');
 if (login.includes('login-preview-kpis')) failures.push('login continuity: dashboard preview must not substitute for authenticated dashboard parity');
 
 for (const token of [
-  'IMG_1789.jpeg',
-  'IMG_1788.jpeg',
-  'supersedes earlier reference filenames recorded in older drafts',
+  ...lockedReferenceImages,
+  ...lockedLibraryIds,
+  '2026-09-20',
+  'sole visual source of truth',
+  'target=preview',
+  'SHA-256 digests',
+  'Fail closed if authentication',
+  'No production customer data',
   '1536x1024',
   '390x844',
   'READY FOR USE means Approved UX/UI V4 is actually running on Production',
@@ -97,7 +106,7 @@ if (failures.length) {
 
 console.log('APPROVED_UI_CONTRACT_PASS');
 console.log(JSON.stringify({
-  lockedReferenceImages: ['IMG_1789.jpeg', 'IMG_1788.jpeg'],
+  lockedReferenceImages,
   kpiCards: 6,
   dashboardOrder: ['KPI', 'Performance', 'Traffic Sources', 'AI', 'Business Genome', 'MIT 24 Steps', 'Recent Activity', 'Platform Connections'],
   loginContinuity: true,

@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - 'feat/marketing-os-ceo-backoffice-intelligence-contract'
+      - 'fix/marketing-os-contract-recovery-20261201'
   pull_request:
     paths:
       - 'apps/marketing-os/src/lib/supabase/supplementary-boundary.ts'
@@ -27,6 +28,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify app-scoped Vercel build contract (offline)
+        run: node --test scripts/verify-vercel-build-contract.mjs
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify no cross-project read before security acceptance
@@ -35,6 +38,24 @@ jobs:
         run: npx tsx scripts/verify-explicit-workspace-own-properties.ts
       - name: Exercise supplementary adapter fail-closed path
         run: npx tsx scripts/verify-supplementary-adapter-runtime.ts
+      - name: Verify CEO Back Office contract regression (offline)
+        run: npm run test:ceo-backoffice-contract
+      - name: Verify Recovery Preview server denial (offline)
+        run: node scripts/verify-recovery-preview-server.mjs
+      - name: Verify Recovery Preview middleware denial (offline)
+        run: node scripts/verify-preview-middleware-denial.mjs
+      - name: Verify hypothesis creation contract (offline)
+        run: node --experimental-transform-types scripts/verify-hypothesis-create-guard.mjs
+      - name: Verify mapping attestation input types and nil UUID (offline)
+        run: node --experimental-strip-types scripts/verify-mapping-nil-uuid.mjs
+      - name: Verify explicit workspace selector and resolver (offline)
+        run: node --test scripts/verify-explicit-workspace-merged.mjs
+      - name: Verify preview binding and hosted metadata (offline)
+        run: npx tsx scripts/verify-preview-runtime-binding.ts
+      - name: Verify middleware authentication boundary (offline)
+        run: node scripts/verify-middleware-auth-boundary.mjs
+      - name: Verify unqualified preview denial (offline)
+        run: node scripts/verify-unqualified-preview-denial.mjs
       - name: Verify approved UX/UI V4 source contract
         run: npm run test:approved-ui
       - name: Typecheck Marketing OS
