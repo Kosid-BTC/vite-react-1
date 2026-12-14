@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {skillAccess} from './skill-access-policy.mjs';
+const paid={workspaceId:'A',skillId:'S',accountId:'acct_qa',livemode:false,paymentId:'pi_qa',kind:'paid'};
+const reversed={...paid,kind:'conclusively_reversed'};
+const access=(planIncludes,records)=>skillAccess({workspaceId:'A',skillId:'S',planIncludes,records,accountId:'acct_qa',livemode:false});
+test('plan downgrade preserves independent paid Skill',()=>assert.equal(access(false,[paid]).allowed,true));
+test('refund of standalone grant cannot remove plan access',()=>assert.deepEqual(access(true,[paid,reversed]),{allowed:true,standalone:false,plan:true}));
+test('late paid replay cannot revive terminal reversal',()=>assert.equal(access(false,[reversed,paid,paid]).allowed,false));
+test('reversal leaves a separately valid purchase intact',()=>assert.equal(access(false,[paid,reversed,{...paid,paymentId:'pi_again'}]).allowed,true));
+test('another workspace and Skill cannot give access',()=>assert.equal(access(false,[{...paid,workspaceId:'B'},{...paid,skillId:'T'}]).allowed,false));
+test('explicit billing mode must be present',()=>assert.throws(()=>access(false,[{...paid,livemode:undefined}])));
+test('another account or mode cannot confer or reverse this entitlement',()=>{assert.equal(access(false,[{...paid,livemode:true}]).allowed,false);assert.equal(access(false,[paid,{...reversed,accountId:'acct_other'}]).allowed,true);});
