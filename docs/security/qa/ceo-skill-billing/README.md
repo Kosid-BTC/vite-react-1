@@ -69,3 +69,19 @@ Prices, or database migrations from MeeSamud, Finance Cloud, or Business 24 Step
 Stripe references: [Checkout fulfillment](https://docs.stripe.com/checkout/fulfillment),
 [Checkout Session API](https://docs.stripe.com/api/checkout/sessions/create),
 [Stripe webhooks](https://docs.stripe.com/webhooks).
+
+### Expiry and access-source acceptance
+
+- A replacement is allowed only after trusted Session readback matches the exact
+  pinned account/mode/intent/customer/amount, shows expired and unpaid, has no
+  PaymentIntent, and has no enabled Stripe recovery link. For any linked intent,
+  unknown, or complete payment, reconcile without releasing the slot. Implement
+  `releaseExpiredIntent` as an atomic scoped compare-and-swap; keep the original
+  row, reject if a grant/settlement already exists, and never reuse its ID.
+  Atomic reservation after release must return the same replacement for concurrent
+  callers, and Stripe create uses the replacement's stable idempotency key.
+- Production acceptance must seed independent plan and standalone Skill grant
+  sources. Plan changes must not remove a still-valid standalone grant; reversal
+  of a standalone grant must not remove access that the plan still includes,
+  and a replayed payment must not revive a conclusively reversed grant. These
+  database/entitlement cases remain pending, not covered by the expiry mocks.

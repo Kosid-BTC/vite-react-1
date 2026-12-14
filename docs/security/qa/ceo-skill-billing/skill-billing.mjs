@@ -76,14 +76,36 @@ export function makeSkillBilling({ config, stripe, store }) {
       const order = { workspaceId, skillId, accountId: config.accountId, livemode:false, customerId,
         priceId:offer.priceId, productId:offer.productId, currency:offer.currency, unitAmount:offer.unitAmount,
         totalAmount:offer.totalAmount, taxRateId:offer.taxRateId, taxBehavior:offer.taxBehavior };
-      const intent = await store.reserveIntent(order);
+      let intent = await store.reserveIntent(order);
       if (!sameIntent(intent,order)) return response(409,'intent_conflict');
-      // No fresh customer or fresh idempotency key on retry. Never return hosted URL before durable bind.
+      // One explicit recovery per request. An unknown, paid, or processing payment
+      // keeps the slot; neither browser cancel nor a local clock can release it.
       let hosted;
       if (intent.sessionId) {
-        hosted = await stripe.retrieveSession(intent.sessionId);
-        if (hosted?.id !== intent.sessionId) return response(502,'unexpected_checkout');
-      } else {
+        const prior = intent;
+        hosted = await stripe.retrieveSession(prior.sessionId);
+        if (!id(prior.sessionId,'cs_test_') || hosted?.id !== prior.sessionId || !sessionMatches(hosted,prior)) {
+          return response(502,'unexpected_checkout');
+        }
+        if (hosted.status === 'complete') return response(409,'checkout_pending_confirmation');
+        if (hosted.status === 'expired') {
+          if (hosted.payment_status !== 'unpaid' || hosted.payment_intent !== null ||
+              !(hosted.after_expiration === null || hosted.after_expiration?.recovery?.enabled === false)) {
+            return response(409,'checkout_review_required');
+          }
+          // Atomic compare-and-swap on exact account/mode/intent/session. Keep the
+          // old record for replay/audit; never reactivate it or erase grant evidence.
+          const released = typeof store.releaseExpiredIntent === 'function' &&
+            await store.releaseExpiredIntent({ intentId:prior.id, sessionId:prior.sessionId,
+              workspaceId, skillId, accountId:config.accountId, livemode:false });
+          if (!['released','already_released'].includes(released)) return response(503,'expiry_release_not_confirmed');
+          intent = await store.reserveIntent(order);
+          if (!sameIntent(intent,order) || intent.id === prior.id) return response(409,'intent_conflict');
+          hosted = intent.sessionId ? await stripe.retrieveSession(intent.sessionId) : null;
+          if (intent.sessionId && hosted?.id !== intent.sessionId) return response(502,'unexpected_checkout');
+        }
+      }
+      if (!intent.sessionId) {
         // Stripe retries idempotent mutations for up to 24h minimum. The durable store's
         // create guard must close well before that and may never silently issue a new key.
         if (intent.canCreateSession !== true) return response(409,'checkout_review_required');
@@ -98,10 +120,10 @@ export function makeSkillBilling({ config, stripe, store }) {
           cancel_url:config.origin + '/skills?checkout=cancelled',
         }, {idempotencyKey:'ceo-skill-qa:' + config.accountId + ':' + intent.id});
       }
-      if (hosted?.status !== 'open') return response(409,'checkout_not_open');
-      if (!id(hosted.id,'cs_test_') || !safeHostedURL(hosted.url) || !sessionMatches(hosted,intent)) {
-        return response(502,'unexpected_checkout');
-      }
+      if (!id(hosted?.id,'cs_test_') || !sessionMatches(hosted,intent)) return response(502,'unexpected_checkout');
+      if (hosted.status === 'complete') return response(409,'checkout_pending_confirmation');
+      if (hosted.status !== 'open') return response(409,'checkout_not_open');
+      if (!safeHostedURL(hosted.url)) return response(502,'unexpected_checkout');
       const bound = await store.bindSession(intent.id,hosted.id);
       if (bound !== true) return response(503,'intent_binding_unavailable');
       return response(200,'checkout_ready',{url:hosted.url});

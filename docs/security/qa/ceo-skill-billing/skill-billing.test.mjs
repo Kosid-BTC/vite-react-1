@@ -107,3 +107,56 @@ test('legacy Checkout permits a paid untagged link without altering plan selecti
   assert.equal(legacyCheckoutSkipReason({payment_status:'paid',amount_total:149000,metadata:null}), null);
   assert.equal(legacyCheckoutSkipReason({payment_status:'paid',amount_total:590000,metadata:{plan_id:'scale'} }), null);
 });
+
+function expiryFixture() {
+  const f=fixture(), original={...f.intent,sessionId:f.fresh.id};
+  const next={...f.intent,id:'cc000000-0000-4000-8000-000000000004'};
+  const expired={...f.fresh,status:'expired',payment_status:'unpaid',payment_intent:null,after_expiration:null,url:null};
+  const fresh={...f.fresh,id:'cs_test_replacement',client_reference_id:next.id,
+    metadata:{purchase_kind:PURCHASE_KIND,purchase_intent:next.id},url:'https://checkout.stripe.com/c/pay/cs_test_replacement'};
+  let released=false;
+  const logicalSessions=new Map();
+  f.store.reserveIntent=async()=>released?next:original;
+  f.store.releaseExpiredIntent=async scope=>{
+    assert.deepEqual(scope,{intentId:original.id,sessionId:original.sessionId,workspaceId,skillId,accountId:f.config.accountId,livemode:false});
+    if(released)return 'already_released';
+    released=true; return 'released';
+  };
+  f.stripe.retrieveSession=async id=>id===original.sessionId?expired:id===fresh.id?fresh:null;
+  f.stripe.createSession=async (params,{idempotencyKey})=>{
+    assert.equal(params.client_reference_id,next.id);
+    assert.ok(idempotencyKey.endsWith(next.id));
+    if(!logicalSessions.has(idempotencyKey))logicalSessions.set(idempotencyKey,fresh);
+    return logicalSessions.get(idempotencyKey);
+  };
+  f.store.bindSession=async (intent,sid)=>{
+    if(intent!==next.id||(next.sessionId&&next.sessionId!==sid)) return false;
+    next.sessionId=sid; return true;
+  };
+  return {f,original,next,expired,fresh,logicalSessions,wasReleased:()=>released};
+}
+test('verified expired attempt allows only one replacement session from two tabs',async()=>{
+  const v=expiryFixture();
+  const result=await Promise.all([v.f.checkout(),v.f.checkout()]);
+  assert.deepEqual(result.map(r=>r.code),['checkout_ready','checkout_ready']);
+  assert.equal(new Set(result.map(r=>r.url)).size,1);
+  assert.equal(v.logicalSessions.size,1);
+  assert.equal(v.next.sessionId,v.fresh.id);
+  assert.equal(v.original.sessionId,v.f.fresh.id);
+});
+for(const [name,change,code] of [
+  ['complete and unpaid is pending',{status:'complete'},'checkout_pending_confirmation'],
+  ['complete and paid is pending confirmation',{status:'complete',payment_status:'paid'},'checkout_pending_confirmation'],
+  ['expired but linked PaymentIntent needs review',{payment_intent:'pi_unknown'},'checkout_review_required'],
+  ['expired recovery link may still create another session',{after_expiration:{recovery:{enabled:true}}},'checkout_review_required'],
+  ['expired but paid is not replaceable',{payment_status:'paid'},'checkout_review_required'],
+  ['wrong customer must not release slot',{customer:'cus_other'},'unexpected_checkout'],
+])test(name,async()=>{
+  const v=expiryFixture();Object.assign(v.expired,change);assert.equal((await v.f.checkout()).code,code);
+  assert.equal(v.wasReleased(),false);assert.equal(v.logicalSessions.size,0);
+});
+test('release must be confirmed by store before reserving another purchase',async()=>{
+  const v=expiryFixture();v.f.store.releaseExpiredIntent=async()=>null;
+  assert.equal((await v.f.checkout()).code,'expiry_release_not_confirmed');
+  assert.equal(v.logicalSessions.size,0);
+});
