@@ -1,5 +1,6 @@
 // Development-only orchestration. Not an Edge Function or a transport endpoint.
-export const PURCHASE_KIND = 'ceo_skill_purchase';
+import { CEO_SKILL_PURCHASE_KIND } from '../../../../supabase/functions/_shared/stripe-checkout-purpose.mjs';
+export const PURCHASE_KIND = CEO_SKILL_PURCHASE_KIND;
 const money = value => Number.isSafeInteger(value) && value > 0;
 const id = (value, prefix) => typeof value === 'string' && new RegExp('^' + prefix + '[A-Za-z0-9_]{1,200}$').test(value);
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
