@@ -1,7 +1,8 @@
 # CEO AI Thailand: ซื้อ Skill แยกจากค่าสมาชิก
 
-**Development-only candidate.** Nothing here is imported by the product, deployed as a
-hosted endpoint, provisioned as a migration, or connected to live Stripe.
+**Development-only candidate.** The Skill QA orchestrator is not deployed as a hosted endpoint,
+provisioned as a migration, or connected to live Stripe. This draft also contains a
+small source guard for the legacy webhook; it is not deployed.
 PR #50 (subscription work) is unchanged. Never copy Stripe credentials, products,
 Prices, or database migrations from MeeSamud, Finance Cloud, or Business 24 Steps.
 
@@ -46,10 +47,10 @@ Prices, or database migrations from MeeSamud, Finance Cloud, or Business 24 Step
    handler's checkout.session.completed block infers a plan from rounded paid amount
    and does not verify paid status there. A separate destination alone does not
    guarantee event separation on the same Stripe account. Before creating any Skill
-   Session on a Stripe account receiving legacy subscription events, add an explicit
-   Skill purchase-kind exclusion to the existing handler and replace amount-based
-   matching with trusted session/price mapping. Validate legitimate legacy events
-   still work. Do not deploy from this draft to production and do not reuse old static
+   Session on a Stripe account receiving legacy subscription events, verify the
+   draft's explicit Skill purchase-kind exclusion and paid-only gate in Sandbox.
+   The legacy amount mapping is unchanged; replacing it with trusted session/price
+   mapping remains separate hardening. Validate legitimate paid legacy events still work. Do not deploy from this draft to production and do not reuse old static
    Payment Links. Never use success_redirect as proof or represent a Stripe receipt
    as Thai tax invoice without approved verification.
 4. Pin Stripe readback API version and record endpoint event version separately.
