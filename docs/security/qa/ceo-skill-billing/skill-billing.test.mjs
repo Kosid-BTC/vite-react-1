@@ -90,3 +90,20 @@ check('invalid signature cannot unlock',f=>f.stripe.verifyWebhook=async()=>{thro
 check('not acknowledged as granted when store fails',f=>f.store.grantSkillOnce=async()=>null,'grant_not_confirmed','webhook');
 check('wrong gross amount cannot unlock',f=>f.paid.amount_total--,'checkout_readback_mismatch','webhook');
 check('wrong quantity cannot unlock',f=>f.paid.line_items.data[0].quantity=2,'payment_evidence_mismatch','webhook');
+
+test('legacy Checkout rejects tagged Skill at an identical legacy Growth price',async()=>{
+  const { legacyCheckoutSkipReason } = await import('../../../../supabase/functions/_shared/stripe-checkout-purpose.mjs');
+  assert.equal(legacyCheckoutSkipReason({payment_status:'paid',amount_total:149000,metadata:{purchase_kind:PURCHASE_KIND}}),'skill_purchase_ignored');
+});
+test('legacy Checkout rejects no-payment, unpaid and missing statuses at valid legacy amounts',async()=>{
+  const { legacyCheckoutSkipReason } = await import('../../../../supabase/functions/_shared/stripe-checkout-purpose.mjs');
+  for(const status of ['no_payment_required','unpaid',undefined,null]) {
+    assert.equal(legacyCheckoutSkipReason({payment_status:status,amount_total:149000}),
+      'checkout_payment_unconfirmed');
+  }
+});
+test('legacy Checkout permits a paid untagged link without altering plan selection',async()=>{
+  const { legacyCheckoutSkipReason } = await import('../../../../supabase/functions/_shared/stripe-checkout-purpose.mjs');
+  assert.equal(legacyCheckoutSkipReason({payment_status:'paid',amount_total:149000,metadata:null}), null);
+  assert.equal(legacyCheckoutSkipReason({payment_status:'paid',amount_total:590000,metadata:{plan_id:'scale'} }), null);
+});
