@@ -18,6 +18,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import Stripe from "https://esm.sh/stripe@17.7.0?target=deno";
 import { applyPaidInvoice } from "../_shared/subscription.ts";
+import { legacyCheckoutSkipReason } from "../_shared/stripe-checkout-purpose.mjs";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -116,6 +117,9 @@ Deno.serve(async (req) => {
   // ── จ่ายผ่าน Payment Link (static: บัตร/PromptPay) → เปิดแพ็ก ──
   if (event.type === "checkout.session.completed") {
     const s = event.data.object as Stripe.Checkout.Session;
+    // The separate Skill handler owns fulfillment. Do not retry on this legacy route.
+    const skip = legacyCheckoutSkipReason(s);
+    if (skip) return new Response(skip, { status: 200 });
     const workspaceId = s.client_reference_id ?? (s.metadata?.workspace_id ?? "");
     if (!workspaceId) return new Response("missing_ref", { status: 200 });
 
