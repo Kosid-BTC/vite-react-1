@@ -61,19 +61,31 @@ Deno.serve(async (req) => {
   if (!workspace || !member) return json({ error: "forbidden" }, 403);
   const priceId = Deno.env.get(plan === "growth" ? "STRIPE_GROWTH_MONTHLY_PRICE_ID" : "STRIPE_ADVANCED_MONTHLY_PRICE_ID") ?? "";
   if (!priceId.startsWith("price_")) return json({ error: "price_not_configured" }, 503);
+  const expectedAccount = Deno.env.get("STRIPE_QA_ACCOUNT_ID") ?? "";
+  const taxId = Deno.env.get("STRIPE_QA_TH_VAT_RATE_ID") ?? "";
+  if (!/^acct_[A-Za-z0-9]+$/.test(expectedAccount) || !/^txr_[A-Za-z0-9]+$/.test(taxId)) {
+    return json({ error: "sandbox_catalog_not_configured" }, 503);
+  }
   const stripe = new Stripe(key, { apiVersion: "2025-01-27.acacia" });
   try {
+    const account = await stripe.accounts.retrieve();
+    if (account.id !== expectedAccount) return json({ error: "sandbox_account_mismatch" }, 503);
     const price = await stripe.prices.retrieve(priceId);
     if (!price.active || price.livemode || price.currency !== "thb" ||
-        price.unit_amount !== plans[plan] || price.recurring?.interval !== "month" ||
+        price.tax_behavior !== "exclusive" || price.unit_amount !== plans[plan] || price.recurring?.interval !== "month" ||
         price.recurring?.interval_count !== 1 || price.recurring?.usage_type !== "licensed") {
       return json({ error: "price_mismatch" }, 503);
+    }
+    const tax = await stripe.taxRates.retrieve(taxId);
+    if (tax.id !== taxId || !tax.active || tax.livemode !== false || tax.inclusive !== false ||
+        tax.country !== "TH" || tax.percentage !== 7) {
+      return json({ error: "vat_mismatch" }, 503);
     }
     const meta = { workspace_id: ws, plan_id: plan, cycle: "monthly", initiated_by: user.id };
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
       customer_email: user.email ?? undefined,
-      line_items: [{ price: priceId, quantity: 1 }],
+      line_items: [{ price: priceId, quantity: 1, tax_rates: [taxId] }],
       metadata: meta,
       subscription_data: { metadata: meta },
       success_url: `${app.origin}/?paid=1`,
