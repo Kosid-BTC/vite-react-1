@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
     const account = await stripe.accounts.retrieve();
     if (account.id !== expectedAccount) return json({ error: "sandbox_account_mismatch" }, 503);
     const price = await stripe.prices.retrieve(priceId);
-    if (!price.active || price.livemode || price.currency !== "thb" ||
+    if (price.id !== priceId || price.active !== true || price.livemode !== false || price.currency !== "thb" ||
         price.tax_behavior !== "exclusive" || price.unit_amount !== plans[plan] || price.recurring?.interval !== "month" ||
         price.recurring?.interval_count !== 1 || price.recurring?.usage_type !== "licensed") {
       return json({ error: "price_mismatch" }, 503);
@@ -84,6 +84,7 @@ Deno.serve(async (req) => {
     const meta = { workspace_id: ws, plan_id: plan, cycle: "monthly", initiated_by: user.id };
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
+      client_reference_id: ws,
       customer_email: user.email ?? undefined,
       line_items: [{ price: priceId, quantity: 1, tax_rates: [taxId] }],
       metadata: meta,
@@ -91,7 +92,20 @@ Deno.serve(async (req) => {
       success_url: `${app.origin}/?paid=1`,
       cancel_url: `${app.origin}/?paid=0`,
     }, { idempotencyKey: `btc-qa:${ws}:${user.id}:${requestId}` });
-    if (!session.url || session.livemode) return json({ error: "no_sandbox_checkout_url" }, 502);
+    // This verifies the open QA redirect, not payment or entitlement.
+    const expectedTax = plans[plan] * 7 / 100;
+    let redirect: URL | null = null;
+    try { if (typeof session.url === "string") redirect = new URL(session.url); } catch { /* fail closed below */ }
+    if (typeof session.id !== "string" || !/^cs_test_[A-Za-z0-9]+$/.test(session.id) ||
+        session.livemode !== false || session.mode !== "subscription" || session.status !== "open" ||
+        session.payment_status !== "unpaid" || session.client_reference_id !== ws ||
+        session.currency !== "thb" || session.amount_subtotal !== plans[plan] ||
+        session.total_details?.amount_tax !== expectedTax ||
+        session.total_details?.amount_discount !== 0 || session.amount_total !== plans[plan] + expectedTax ||
+        !redirect || redirect.origin !== "https://checkout.stripe.com" ||
+        redirect.username || redirect.password || redirect.pathname !== `/c/pay/${session.id}`) {
+      return json({ error: "sandbox_checkout_mismatch" }, 502);
+    }
     return json({ checkout_url: session.url });
   } catch { return json({ error: "stripe_error" }, 502); }
 });
