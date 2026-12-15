@@ -1,0 +1,3 @@
+# Independent access and terminal reversal
+Development-only policy. Feed only trusted server-resolved workspace membership, current plan, and durable proof rows pinned to the approved account/mode. Never trust client records. Record terminal reversals only after approved policy and verified provider evidence (an opened dispute is not automatically a terminal reversal). Store reversal tombstones atomically with fulfillment and preserve them before late replay. This module is not integrated into the database or runtime; historical rights and billable terms are unchanged.
+Run: node --test docs/security/qa/ceo-skill-billing/skill-access-policy.test.mjs
