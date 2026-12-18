@@ -1,4 +1,17 @@
-const url = process.env.SUPABASE_URL;
+const configuredUrl = process.env.SUPABASE_URL;
+let url;
+try {
+  const parsed = new URL(configuredUrl);
+  if (parsed.protocol !== 'http:' ||
+      !['127.0.0.1', '[::1]'].includes(parsed.hostname) ||
+      !parsed.port || parsed.username || parsed.password ||
+      parsed.pathname !== '/' || parsed.search || parsed.hash) {
+    throw new Error('non-local target');
+  }
+  url = parsed.origin;
+} catch {
+  throw new Error('RLS verifier requires an explicit local loopback HTTP Supabase URL with port; remote targets are forbidden');
+}
 const anonKey = process.env.SUPABASE_ANON_KEY;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -12,6 +25,7 @@ const runId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 async function jsonRequest(path, { method = 'GET', token, apikey = anonKey, body, headers = {} } = {}) {
   const response = await fetch(`${url}${path}`, {
     method,
+    redirect: 'error', // Never forward local test credentials to another origin.
     headers: {
       apikey,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
