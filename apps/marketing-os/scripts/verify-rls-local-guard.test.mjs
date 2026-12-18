@@ -5,14 +5,16 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('./verify-phase1-rls.mjs', import.meta.url));
+const scripts = ['verify-phase1-rls.mjs', 'verify-release-security-boundaries-local.mjs'];
 const envFor = url => ({
   ...process.env, SUPABASE_URL: url,
   SUPABASE_ANON_KEY: 'fake-local-test-key',
   SUPABASE_SERVICE_ROLE_KEY: 'fake-local-test-key',
 });
 
-test('canonical RLS verifier blocks non-loopback and malformed URL inputs before any network access', () => {
+for (const name of scripts) {
+const script = fileURLToPath(new URL('./' + name, import.meta.url));
+test(name + ': canonical RLS verifier blocks non-loopback and malformed URL inputs before any network access', () => {
   for (const url of [
     '', 'https://example.invalid', 'https://127.0.0.1:54321',
     'http://127.0.0.1:54321/path', 'http://127.0.0.1:54321?x=1',
@@ -25,7 +27,7 @@ test('canonical RLS verifier blocks non-loopback and malformed URL inputs before
   }
 });
 
-test('local verifier accepts a loopback literal but never forwards credentials on redirect', async t => {
+test(name + ': local verifier accepts a loopback literal but never forwards credentials on redirect', async t => {
   let first = 0;
   let redirected = 0;
   const target = createServer((_req, res) => { redirected++; res.end(); });
@@ -50,3 +52,4 @@ test('local verifier accepts a loopback literal but never forwards credentials o
   assert.equal(first, 1);
   assert.equal(redirected, 0);
 });
+}
