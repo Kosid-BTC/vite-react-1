@@ -257,11 +257,12 @@ async function loadFeature(workspaceSlug: string, featureKey: string): Promise<F
 
   if (featureKey === 'channels') {
     const result = await db
-      .from('channels')
+      .from('marketing_channels')
       .select('id,name,niche,youtube_channel_id,created_at')
+      .eq('workspace_id', workspaceId)
       .order('created_at', { ascending: false })
       .limit(50);
-    if (result.error) return { status: 'UNAVAILABLE', source: 'channels', note: result.error.message, rows: [], workspaceName };
+    if (result.error) return { status: 'UNAVAILABLE', source: 'marketing_channels', note: result.error.message, rows: [], workspaceName };
     const rows = (result.data ?? []).map((item) => ({
       id: item.id,
       title: item.name,
@@ -269,7 +270,7 @@ async function loadFeature(workspaceSlug: string, featureKey: string): Promise<F
       status: item.youtube_channel_id ? 'CONNECTED' : 'NEED SETUP',
       meta: item.youtube_channel_id ? `YouTube ${item.youtube_channel_id}` : undefined,
     }));
-    return stateFromRows(rows, 'channels (RLS scoped)', 'สถานะ Channel จากฐานข้อมูลจริง ไม่สรุปว่าเชื่อมต่อหากไม่มี evidence field', workspaceName);
+    return stateFromRows(rows, 'marketing_channels (workspace/RLS scoped)', 'สถานะ Channel จากฐานข้อมูลจริง ไม่สรุปว่าเชื่อมต่อหากไม่มี evidence field', workspaceName);
   }
 
   if (featureKey === 'publishing') {

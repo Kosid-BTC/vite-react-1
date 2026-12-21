@@ -1,0 +1,32 @@
+name: Marketing OS PG17 legacy schema regression
+on:
+  push:
+    branches:
+      - fix/marketing-os-channel-schema-20261221
+permissions:
+  contents: read
+jobs:
+  isolated-fixture:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+          POSTGRES_DB: fixture
+        ports:
+          - 5432:5432
+        options: --health-cmd="pg_isready -U postgres" --health-interval=5s --health-timeout=5s --health-retries=12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Exact checkout and PG17 synthetic fixture
+        env:
+          PGPASSWORD: fixture
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(psql -h 127.0.0.1 -U postgres -d fixture -Atc 'show server_version_num' | cut -c1-2)" = 17
+          psql -h 127.0.0.1 -U postgres -d fixture -v ON_ERROR_STOP=1 -f apps/marketing-os/scripts/pg17-channel-schema-fixture.sql

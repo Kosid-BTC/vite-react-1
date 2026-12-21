@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - fix/marketing-os-exact-release-ci-20261221
+      - fix/marketing-os-channel-schema-20261221
 permissions:
   contents: read
 jobs:
