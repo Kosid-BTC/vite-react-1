@@ -1,0 +1,31 @@
+const API="https://waigsnxhrlwtiotspaim.supabase.co/functions/v1/btc-bio-store-live";
+const HEX=/^[a-f0-9]{64}$/;
+const headers={"cache-control":"private, no-store","referrer-policy":"no-referrer","x-content-type-options":"nosniff","content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://checkout.stripe.com; frame-ancestors 'none'; base-uri 'none'"};
+const page=(body,cookie,status=200)=>new Response(`<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>B.Training · BIO-STRATEGY 2.0</title><style>body{margin:0;background:#f3f5f1;color:#15372f;font:16px Kanit,Tahoma,sans-serif}main{max-width:740px;margin:32px auto;padding:24px}article{background:white;border-radius:20px;padding:32px;box-shadow:0 10px 40px #15372f15}h1{font-size:clamp(26px,5vw,44px);line-height:1.2;margin:14px 0}h2{font-size:24px}p{line-height:1.7}button,input{font:inherit;border-radius:10px;padding:12px;box-sizing:border-box}button{background:#15372f;color:white;border:0;cursor:pointer;font-weight:bold}input{width:100%;border:1px solid #a0b5af}code{display:block;overflow-wrap:anywhere;background:#eef4f0;padding:12px}small{display:block;color:#526f62;line-height:1.6}a{color:#174f43}footer{margin-top:24px}form{margin:12px 0}strong.price{font-size:38px;color:#12644b}</style><main><article><small>B.TRAINING CONSULTANT · DIGITAL BOOKS</small>${body}</article><footer><small>บริษัท บี. เทรนนิ่ง คอนซัลแทนท์ (การจัดการ งานวิศวกรรม และเกษตรกรรม) จำกัด<br><a href="https://b-tctraining.com">b-tctraining.com</a> · <a href="mailto:support@b-tctraining.com">support@b-tctraining.com</a></small></footer></main></html>`,{status,headers:{...headers,"content-type":"text/html; charset=utf-8",...(cookie?{"set-cookie":cookie}:{})}});
+const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,"0")).join("");
+const cookieFor=t=>"__Host-btc_bio_access="+t+"; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000";
+function readCookie(r){return (r.headers.get("cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("__Host-btc_bio_access="))?.split("=")[1]||""}
+async function call(action,token){return fetch(API,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({action,token}),redirect:"error"})}
+const recoverForm='<h2>มีรหัสดาวน์โหลดแล้ว?</h2><form method="post" action="/recover"><label for="token">รหัสส่วนตัว 64 ตัวอักษร</label><input id="token" name="token" required pattern="[a-f0-9]{64}" autocomplete="off" spellcheck="false"><p><button>กู้คืนสิทธิ์</button></p></form>';
+const offer='<h1>BIO-STRATEGY 2.0 × Black Hole Marketing</h1><p>คู่มือกลยุทธ์ธุรกิจฉบับประยุกต์ใช้จริง · PDF ภาษาไทย 79 หน้า พร้อมอภิธานศัพท์ 90 รายการ, 42 สมมติฐาน, เครื่องมือ KPI และแผนปฏิบัติ 90 วัน</p><p><strong class="price">฿299</strong> รวมภาษี · ชำระครั้งเดียว</p><p>รับไฟล์ดาวน์โหลดเมื่อ Stripe ยืนยันการชำระเงิน ไม่สมัครสมาชิกรายเดือน</p>';
+export default {async fetch(req,env){
+const u=new URL(req.url), path=u.pathname; let token=readCookie(req); let cookie;
+if(!HEX.test(token)){token=random();cookie=cookieFor(token)}
+try{
+if(req.method==="GET"&&(path==="/"||path==="/success")){
+let state="none"; const res=await call("status",token);if(res.ok)state=(await res.json()).state;
+if(state==="paid")return page('<h1>ชำระเงินสำเร็จ</h1><p>ดาวน์โหลด E-book ฉบับเต็มได้แล้ว</p><form method="post" action="/download"><button>ดาวน์โหลด PDF</button></form><h2>เก็บรหัสดาวน์โหลดส่วนตัว</h2><code>'+token+'</code><p><small>อย่าแชร์รหัสนี้ สามารถใช้กู้คืนสิทธิ์ในอุปกรณ์ใหม่ได้</small></p>',cookie);
+if(path==="/success")return page('<h1>กำลังตรวจสอบการชำระเงิน</h1><p>ระบบกำลังรอการยืนยันจาก Stripe หากชำระแล้ว กรุณากลับมาตรวจสอบอีกครั้ง</p><p><a href="/success">ตรวจสอบสถานะ</a></p><code>'+token+'</code><small>เก็บรหัสส่วนตัวไว้เพื่อเข้าถึงไฟล์</small>',cookie);
+const available=env?.STORE_OPEN==="true";
+return page(offer+(available?'<form method="post" action="/buy"><button>ซื้อและชำระเงินผ่าน Stripe</button></form><details><summary>รหัสกู้คืนสิทธิ์ของคุณ</summary><code>'+token+'</code><small>เก็บไว้ส่วนตัวก่อนออกจากหน้านี้</small></details>':'<p>กำลังเตรียมเปิดจำหน่าย</p>')+recoverForm,cookie)}
+if(req.method!=="POST")return page('<h1>ไม่พบหน้านี้</h1><a href="/">กลับหน้าร้าน</a>',cookie,404);
+if(req.headers.get("origin")!==u.origin||Number(req.headers.get("content-length")||"0")>4096)return page('<h1>คำขอไม่ถูกต้อง</h1>',cookie,403);
+if(path==="/recover"){
+const data=new URLSearchParams(await req.text());const t=data.get("token")||"";if(!HEX.test(t))return page('<h1>รหัสไม่ถูกต้อง</h1>'+recoverForm,cookie,400);
+const r=await call("status",t);if(!r.ok||(await r.json()).state!=="paid")return page('<h1>ไม่พบสิทธิ์ดาวน์โหลดที่ชำระเงินแล้ว</h1>'+recoverForm,cookie,403);
+return new Response(null,{status:303,headers:{...headers,location:"/success","set-cookie":cookieFor(t)}})}
+if(path==="/download"){const r=await call("download",token);if(!r.ok)return page('<h1>ยังไม่มีสิทธิ์ดาวน์โหลด</h1><a href="/">กลับหน้าร้าน</a>',cookie,403);if(!r.headers.get("content-type")?.startsWith("application/pdf"))return page('<h1>ไฟล์ยังไม่พร้อม</h1>',cookie,502);return new Response(r.body,{headers:{...headers,"content-type":"application/pdf","content-disposition":'attachment; filename="BTC-BIO-BHM-R03-A1.pdf"'}})}
+if(path==="/buy"){if(env?.STORE_OPEN!=="true")return page('<h1>กำลังเตรียมเปิดจำหน่าย</h1>',cookie,503);const r=await call("checkout",token);if(!r.ok)return page('<h1>ยังเปิด Checkout ไม่ได้</h1><p>ไม่มีการตัดเงิน กรุณาลองใหม่ภายหลัง</p><a href="/">กลับหน้าร้าน</a>',cookie,503);const a=await r.json();let target;try{target=new URL(a.url)}catch{return page('<h1>ไม่สามารถเปิด Checkout</h1>',cookie,502)}if(target.protocol!=="https:"||target.hostname!=="checkout.stripe.com"||!target.pathname.includes("cs_live_"))return page('<h1>ไม่สามารถเปิด Checkout</h1>',cookie,502);return new Response(null,{status:303,headers:{...headers,location:target.href,...(cookie?{"set-cookie":cookie}:{})}})}
+return page('<h1>ไม่พบหน้านี้</h1><a href="/">กลับหน้าร้าน</a>',cookie,404)
+}catch{return page('<h1>ระบบไม่พร้อมชั่วคราว</h1><p>หากชำระเงินแล้วเก็บรหัสดาวน์โหลดไว้และติดต่อฝ่ายสนับสนุน</p><a href="/">กลับหน้าร้าน</a>',cookie,503)}
+}};
