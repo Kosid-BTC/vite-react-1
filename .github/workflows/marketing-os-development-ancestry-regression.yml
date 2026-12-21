@@ -1,0 +1,25 @@
+name: Marketing OS Development Exact-SHA Ancestry Regression
+on:
+  push:
+    branches:
+      - fix/marketing-os-release-acceptance-20261221
+permissions:
+  contents: read
+jobs:
+  exact-sha-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact Development SHA (no synthetic merge)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "DEVELOPMENT_CHECKOUT_SHA=$GITHUB_SHA"
+      - name: Regression fixtures (no Vercel or Supabase access)
+        run: bash apps/marketing-os/scripts/test-release-ancestry.sh
