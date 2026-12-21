@@ -55,6 +55,7 @@ export type Database = {
       marketing_action_items: Table<ActionRow>;
       marketing_evidence: Table<EvidenceRow>;
       channels: Table<ChannelRow>;
+      marketing_channels: Table<{id:string; workspace_id:string; name:string; niche:string|null; youtube_channel_id:string|null; created_at:string; updated_at:string}>;
     };
     Views: Record<string, never>;
     Functions: {
