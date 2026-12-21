@@ -106,10 +106,22 @@ const isNonBlank = (value: unknown): value is string =>
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isWorkspaceUuid = (value: unknown): value is string =>
-  typeof value === 'string' && UUID_PATTERN.test(value);
+  typeof value === 'string' && UUID_PATTERN.test(value)
+    && value !== '00000000-0000-0000-0000-000000000000';
+
+// Reject inherited fields and accessors before reading untrusted records.
+const hasOwnDataFields = (value: unknown, fields: readonly string[]): boolean => {
+  try {
+    return !!value && typeof value === 'object' && !Array.isArray(value)
+      && fields.every(key => {
+        const descriptor = Object.getOwnPropertyDescriptor(value, key);
+        return !!descriptor && Object.prototype.hasOwnProperty.call(descriptor, 'value');
+      });
+  } catch { return false; }
+};
 
 const isAudienceContext = (value: unknown): value is AudienceContext => {
-  if (!value || typeof value !== 'object') return false;
+  if (!hasOwnDataFields(value, ['segmentCode', 'onboardingStage', 'hasVerifiedBusinessSignals'])) return false;
   const context = value as Partial<AudienceContext>;
   return (context.segmentCode === 'employee'
       || context.segmentCode === 'graduate'
@@ -122,7 +134,8 @@ const isAudienceContext = (value: unknown): value is AudienceContext => {
     && typeof context.hasVerifiedBusinessSignals === 'boolean';
 };
 
-const isSha256Digest = (value: string): boolean => /^[0-9a-f]{64}$/.test(value);
+const isSha256Digest = (value: unknown): boolean =>
+  typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 
 /**
  * Validate a Development attestation envelope against explicit UUIDs.
@@ -135,7 +148,7 @@ export function isMappingAttested(
   now: Date,
 ): boolean {
   // Runtime callers may cross this boundary with untrusted JSON despite the static type.
-  if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping)) return false;
+  if (!mapping || !hasOwnDataFields(mapping, ['primary', 'supplementary', 'reviewedByUserId', 'reviewedBy', 'expiresAt', 'revokedAt', 'revocationReason'])) return false;
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) return false;
   if (!isWorkspaceUuid(primaryWorkspaceId) || !isWorkspaceUuid(supplementaryWorkspaceId)) return false;
 
@@ -145,7 +158,12 @@ export function isMappingAttested(
 
   const primary = mapping.primary;
   const supplementary = mapping.supplementary;
-  if (!primary || !supplementary) return false;
+  const ownerFields = ['projectRef', 'workspaceId', 'ownerUserId', 'consentEventId', 'evidenceSha256', 'verifiedAt'];
+  if (!hasOwnDataFields(primary, ownerFields) || !hasOwnDataFields(supplementary, ownerFields)) return false;
+
+  // Reject non-string timestamps before Date.parse can coerce untrusted values.
+  if (!isNonBlank(primary.verifiedAt) || !isNonBlank(supplementary.verifiedAt)
+    || !isNonBlank(mapping.expiresAt)) return false;
 
   const primaryVerified = Date.parse(primary.verifiedAt);
   const supplementaryVerified = Date.parse(supplementary.verifiedAt);
@@ -178,7 +196,7 @@ export function isMappingAttested(
 /** Explicitly preserve missing metrics; never fabricate business KPIs. */
 export function buildMarketingIntelligenceSnapshot(input: unknown): IntelligenceSnapshot | null {
   // The public boundary accepts unknown because runtime JSON is not protected by TypeScript types.
-  if (!input || typeof input !== 'object') return null;
+  if (!hasOwnDataFields(input, ['primaryWorkspaceId', 'supplementaryWorkspaceId', 'audience', 'mapping', 'now', 'signals'])) return null;
   const candidate = input as {
     primaryWorkspaceId?: unknown;
     supplementaryWorkspaceId?: unknown;
@@ -209,14 +227,14 @@ export function buildMarketingIntelligenceSnapshot(input: unknown): Intelligence
   // A malformed collection fails closed; malformed individual rows are excluded.
   if (!Array.isArray(candidate.signals)) return null;
   const signals = candidate.signals.filter((candidateSignal): candidateSignal is MarketingSignal => {
-    if (!candidateSignal || typeof candidateSignal !== 'object') return false;
+    if (!hasOwnDataFields(candidateSignal, ['metric', 'value', 'unit', 'periodStart', 'periodEnd', 'evidence'])) return false;
     const s = candidateSignal as Partial<MarketingSignal>;
     if (typeof s.metric !== 'string' || !allowed.includes(s.metric as MarketingSignal['metric'])) return false;
     if (typeof s.value !== 'number' || !Number.isFinite(s.value) || s.value < 0) return false;
     if (!isNonBlank(s.periodStart) || !isNonBlank(s.periodEnd)) return false;
     if (!isNonBlank(s.unit)) return false;
     const evidence = s.evidence;
-    if (!evidence || typeof evidence !== 'object') return false;
+    if (!hasOwnDataFields(evidence, ['sourceProject', 'sourceTable', 'sourceRecordId', 'observedAt'])) return false;
     const e = evidence as Partial<Evidence>;
     if (e.sourceProject !== 'ceo-ai-backoffice'
       || !isNonBlank(e.sourceTable)

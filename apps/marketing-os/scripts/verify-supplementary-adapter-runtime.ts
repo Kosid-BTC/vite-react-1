@@ -35,7 +35,19 @@ try {
 const primaryWorkspaceId = '8a4f5a34-8a1f-4d31-9e43-5b8c8e1f4c10';
 const targetWorkspaceId = 'e2f67a91-6c3b-4e27-a7d2-9f6b8a4c1d30';
 
+const revoked = Proxy.revocable({}, {});
+revoked.revoke();
+const nilUuid = '00000000-0000-0000-0000-000000000000';
+let getterCalls = 0;
+const accessorInput = { get primaryWorkspaceId() { getterCalls += 1; return primaryWorkspaceId; }, targetWorkspaceId };
+
 const cases: Array<{ name: string; input: unknown; valid: boolean }> = [
+  { name: 'revoked proxy', input: revoked.proxy, valid: false },
+  { name: 'nil primary UUID', input: { primaryWorkspaceId: nilUuid, targetWorkspaceId }, valid: false },
+  { name: 'nil target UUID', input: { primaryWorkspaceId, targetWorkspaceId: nilUuid }, valid: false },
+  { name: 'inherited workspace IDs', input: Object.create({ primaryWorkspaceId, targetWorkspaceId }), valid: false },
+  { name: 'accessor workspace ID', input: accessorInput, valid: false },
+  { name: 'throwing descriptor trap', input: new Proxy({}, { getOwnPropertyDescriptor() { throw new Error('test trap'); } }), valid: false },
   { name: 'null input', input: null, valid: false },
   { name: 'undefined input', input: undefined, valid: false },
   { name: 'array input', input: [], valid: false },
@@ -99,6 +111,8 @@ async function main(): Promise<void> {
       `unexpected validation result for ${testCase.name}`,
     );
   }
+
+  assert.equal(getterCalls, 0, 'workspace getter must not be invoked');
 
   // Exercise the actual adapter function. The fake token must be ignored and
   // no target Auth, database, or network access may be attempted.

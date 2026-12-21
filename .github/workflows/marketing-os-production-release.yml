@@ -33,11 +33,7 @@ jobs:
       - name: Assert exact release SHA and merged PR ancestry
         shell: bash
         run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          git fetch origin feat/marketing-os-phase1 --depth=100
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/feat/marketing-os-phase1
-          echo PRODUCTION_RELEASE_SHA_VERIFIED="$GITHUB_SHA"
+          bash apps/marketing-os/scripts/assert-release-ancestry.sh "$GITHUB_SHA"
 
       - name: Resolve Vercel credential
         shell: bash

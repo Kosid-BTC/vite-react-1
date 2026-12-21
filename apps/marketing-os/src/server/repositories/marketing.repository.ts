@@ -7,12 +7,21 @@ export class MarketingRepository {
   constructor(private readonly db: Client) {}
 
   async getWorkspaceBySlug(slug: string) {
+    const { data: { user }, error: authError } = await this.db.auth.getUser();
+    if (authError || !user || !slug) throw new Error('Workspace access denied');
     const { data, error } = await this.db
       .from('workspaces')
       .select('id,name,owner_id,slug')
       .eq('slug', slug)
       .single();
-    if (error) throw error;
+    if (error || !data) throw new Error('Workspace access denied');
+    const { data: membership, error: membershipError } = await this.db
+      .from('workspace_members')
+      .select('workspace_id')
+      .eq('workspace_id', data.id)
+      .eq('user_id', user.id)
+      .maybeSingle();
+    if (membershipError || !membership) throw new Error('Workspace access denied');
     return data;
   }
 
@@ -49,9 +58,35 @@ export class MarketingRepository {
   }
 
   async createHypothesis(input: Database['public']['Tables']['marketing_campaign_hypotheses']['Insert']) {
+    // Creation is not evidence validation. Keep the initial write contract
+    // aligned with the six-column recovery ACL candidate and fail closed.
+    if (!input || typeof input !== 'object' ||
+        (Object.getPrototypeOf(input) !== Object.prototype && Object.getPrototypeOf(input) !== null)) {
+      throw new Error('Invalid hypothesis creation payload');
+    }
+    const allowed = new Set(['workspace_id', 'campaign_id', 'hypothesis',
+      'expected_signal', 'decision_rule', 'evidence_status']);
+    for (const key of Reflect.ownKeys(input)) {
+      const descriptor = Object.getOwnPropertyDescriptor(input, key);
+      if (typeof key !== 'string' || !allowed.has(key) || !descriptor || !('value' in descriptor)) {
+        throw new Error('Unexpected hypothesis creation field');
+      }
+    }
+    const status = Object.getOwnPropertyDescriptor(input, 'evidence_status');
+    if (status && status.value !== undefined && status.value !== 'hypothesis') {
+      throw new Error('New hypothesis must start with hypothesis evidence status');
+    }
+    const payload = {
+      workspace_id: input.workspace_id,
+      campaign_id: input.campaign_id,
+      hypothesis: input.hypothesis,
+      expected_signal: input.expected_signal,
+      decision_rule: input.decision_rule,
+      evidence_status: 'hypothesis' as const,
+    };
     const { data, error } = await this.db
       .from('marketing_campaign_hypotheses')
-      .insert(input)
+      .insert(payload)
       .select('*')
       .single();
     if (error) throw error;

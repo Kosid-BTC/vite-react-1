@@ -64,29 +64,12 @@ jobs:
           mkdir -p .vercel
           printf '{"orgId":"%s","projectId":"%s"}\n' "$VERCEL_ORG_ID" "$VERCEL_PROJECT_ID" > .vercel/project.json
           npx --yes vercel@latest pull --yes --environment=preview --scope="$VERCEL_TEAM_SLUG" --token="$VERCEL_TOKEN"
-      - name: Inject verified public Supabase config
-        shell: bash
+      - name: Verify Development-only Preview config (no Production fallback)
         run: |
           set -euo pipefail
-          git fetch origin 'ops/deploy-rc-2bd740b9:refs/remotes/origin/ops/deploy-rc-2bd740b9' --depth=1
-          python - <<'PY'
-          import re, subprocess
-          from pathlib import Path
-          source = subprocess.check_output(['git','show','refs/remotes/origin/ops/deploy-rc-2bd740b9:.github/workflows/deploy-marketing-os-rc-production.yml'], text=True)
-          url = re.search(r'SUPABASE_PUBLIC_URL:\s*(\S+)', source)
-          key = re.search(r'SUPABASE_PUBLISHABLE_KEY:\s*(\S+)', source)
-          if not url or not key: raise SystemExit('verified Supabase public config unavailable')
-          url = url.group(1).strip().strip('"').strip("'")
-          key = key.group(1).strip().strip('"').strip("'")
-          if not url.startswith('https://') or not key.startswith('sb_publishable_'): raise SystemExit('unexpected public config format')
-          p = Path('apps/marketing-os/.vercel/.env.preview.local')
-          p.parent.mkdir(parents=True, exist_ok=True)
-          old = p.read_text() if p.exists() else ''
-          kept = [x for x in old.splitlines() if not x.startswith('NEXT_PUBLIC_SUPABASE_URL=') and not x.startswith('NEXT_PUBLIC_SUPABASE_ANON_KEY=')]
-          kept += [f'NEXT_PUBLIC_SUPABASE_URL="{url}"', f'NEXT_PUBLIC_SUPABASE_ANON_KEY="{key}"']
-          p.write_text('\n'.join(kept) + '\n')
-          print('SUPABASE_PREVIEW_PUBLIC_CONFIG=VERIFIED')
-          PY
+          node --test apps/marketing-os/scripts/verify-preview-supabase-isolation.test.mjs
+          (cd apps/marketing-os && ./node_modules/.bin/tsx scripts/verify-preview-runtime-binding.ts)
+          node apps/marketing-os/scripts/verify-preview-supabase-isolation.mjs apps/marketing-os/.vercel/.env.preview.local
       - name: Build preview
         working-directory: apps/marketing-os
         run: npx --yes vercel@latest build --scope="$VERCEL_TEAM_SLUG" --token="$VERCEL_TOKEN"
