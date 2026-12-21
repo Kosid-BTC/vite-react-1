@@ -1,0 +1,87 @@
+name: Marketing OS PG17 Local Migration Replay
+on:
+  push:
+    branches:
+      - fix/marketing-os-pg17-replay-20261221
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact SHA and isolate local project config
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          echo "LOCAL_REPLAY_SHA=$GITHUB_SHA"
+          test ! -e supabase/.temp/project-ref
+          sed -i 's/^project_id = .*/project_id = "marketing-os-pg17-replay"/' supabase/config.toml
+          grep -q '^project_id = "marketing-os-pg17-replay"$' supabase/config.toml
+          if grep -q '^\[db\]' supabase/config.toml; then exit 1; fi
+          printf '\n[db]\nmajor_version = 17\n' >> supabase/config.toml
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked dependencies and local CLI
+        working-directory: apps/marketing-os
+        run: npm ci --no-audit --no-fund
+      - name: Verify Docker and pinned CLI
+        run: |
+          docker info
+          test "$(apps/marketing-os/node_modules/.bin/supabase --version)" = "2.116.0"
+      - name: Start disposable PG17 local Supabase
+        run: apps/marketing-os/node_modules/.bin/supabase start
+      - name: Verify PostgreSQL major version and local hostname
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$(apps/marketing-os/node_modules/.bin/supabase status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          case "$db" in postgresql://*@127.0.0.1:54322/*|postgresql://*@localhost:54322/*) ;; *) echo 'Local database binding not proven'; exit 1;; esac
+          version="$(psql "$db" -At -v ON_ERROR_STOP=1 -c 'show server_version_num')"
+          test "$version" -ge 170000 && test "$version" -lt 180000
+          echo "LOCAL_PG17=PASS"
+      - name: Replay repository migrations twice on disposable local DB
+        run: |
+          set -euo pipefail
+          apps/marketing-os/node_modules/.bin/supabase db reset --local
+          apps/marketing-os/node_modules/.bin/supabase db reset --local
+          echo "LOCAL_MIGRATION_REPLAY=PASS"
+      - name: Direct local authorization boundary tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$(apps/marketing-os/node_modules/.bin/supabase status -o env)"
+          db="$(printf '%s\n' "$status" | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          export SUPABASE_URL="$(printf '%s\n' "$status" | sed -n 's/^API_URL="\(.*\)"$/\1/p')"
+          export SUPABASE_ANON_KEY="$(printf '%s\n' "$status" | sed -n 's/^ANON_KEY="\(.*\)"$/\1/p')"
+          export SUPABASE_SERVICE_ROLE_KEY="$(printf '%s\n' "$status" | sed -n 's/^SERVICE_ROLE_KEY="\(.*\)"$/\1/p')"
+          case "$db" in postgresql://*@127.0.0.1:54322/*|postgresql://*@localhost:54322/*) ;; *) exit 1;; esac
+          case "$SUPABASE_URL" in http://127.0.0.1:54321|http://localhost:54321) ;; *) exit 1;; esac
+          test -n "$SUPABASE_ANON_KEY" && test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          echo "::add-mask::$SUPABASE_SERVICE_ROLE_KEY"
+          psql "$db" -v ON_ERROR_STOP=1 <<'SQL'
+          create table if not exists public.youtube_projects (id uuid primary key default gen_random_uuid());
+          create table if not exists public.youtube_quota (id uuid primary key default gen_random_uuid());
+          alter table public.youtube_projects enable row level security;
+          alter table public.youtube_quota enable row level security;
+          SQL
+          psql "$db" -v ON_ERROR_STOP=1 -f supabase/migrations/20260904072500_release_security_reconcile.sql
+          cd apps/marketing-os
+          npm run test:release-security-boundaries
+          echo "RELEASE_SECURITY_BOUNDARIES=PASS" >> "$GITHUB_ENV"
+      - name: Release readiness classification
+        working-directory: apps/marketing-os
+        run: npm run test:release-security
+      - name: Stop local disposable stack only
+        if: always()
+        run: |
+          if test -x apps/marketing-os/node_modules/.bin/supabase; then
+            apps/marketing-os/node_modules/.bin/supabase stop --no-backup
+          fi
