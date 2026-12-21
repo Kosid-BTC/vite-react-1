@@ -1,0 +1,6 @@
+name = "btc-bio-ebook"
+main = "worker.mjs"
+compatibility_date = "2026-12-21"
+workers_dev = true
+[vars]
+STORE_OPEN = "false"
