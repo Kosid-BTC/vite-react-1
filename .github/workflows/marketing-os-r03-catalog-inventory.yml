@@ -1,0 +1,73 @@
+name: R03 exact catalog inventory (local only)
+on:
+  push:
+    branches:
+      - ops/marketing-os-r03-catalog-diff-20261222
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 12447b5a0f673bafacff2b94f5bf957f435d4c4a
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact SHA and stage isolated Marketing stream
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "12447b5a0f673bafacff2b94f5bf957f435d4c4a"
+          test ! -e supabase/.temp/project-ref
+          stage="$RUNNER_TEMP/ceo-pg17-marketing"
+          python3 apps/marketing-os/scripts/stage-pg17-replay-stream.py --sha "12447b5a0f673bafacff2b94f5bf957f435d4c4a" --stream marketing --destination "$stage"
+          mail_port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+          printf '\n[inbucket]\nport = %s\n' "$mail_port" >> "$stage/supabase/config.toml"
+          echo "REPLAY_DIR=$stage" >> "$GITHUB_ENV"
+          echo "LOCAL_REPLAY_SHA=12447b5a0f673bafacff2b94f5bf957f435d4c4a"
+          echo "REPLAY_SCOPE=MARKETING_69_OF_72 (68 original + 1 additive); full-root/hosted parity remains UNVERIFIED"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked dependencies and local CLI
+        working-directory: apps/marketing-os
+        run: npm ci --no-audit --no-fund
+      - name: Verify Docker and pinned CLI
+        run: |
+          docker info
+          test "$(apps/marketing-os/node_modules/.bin/supabase --version)" = "2.116.0"
+      - name: Start disposable PG17 local Supabase
+        run: (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" start)
+      - name: Verify PostgreSQL major version and local hostname
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$( (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" status -o env) | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          case "$db" in postgresql://*@127.0.0.1:54322/*|postgresql://*@localhost:54322/*) ;; *) echo 'Local database binding not proven'; exit 1;; esac
+          version="$(psql "$db" -At -v ON_ERROR_STOP=1 -c 'show server_version_num')"
+          test "$version" -ge 170000 && test "$version" -lt 180000
+          echo "LOCAL_PG17=PASS"
+      - name: Capture exact R03 local metadata fingerprints only
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$( (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" status -o env) | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          case "$db" in postgresql://*@127.0.0.1:54322/*|postgresql://*@localhost:54322/*) ;; *) exit 1;; esac
+          psql "$db" -At -v ON_ERROR_STOP=1 <<'SQL'
+          with inventory as (
+          select 'table' as kind, c.relname as key, md5(concat_ws('|',c.relkind,c.relrowsecurity,c.relforcerowsecurity,has_table_privilege('anon',c.oid,'SELECT'),has_table_privilege('authenticated',c.oid,'SELECT'),has_table_privilege('authenticated',c.oid,'INSERT'),has_table_privilege('authenticated',c.oid,'UPDATE'),has_table_privilege('authenticated',c.oid,'DELETE'))) as fingerprint from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in ('r','p','v','m')
+          union all select 'column',table_name||'.'||column_name,md5(concat_ws('|',data_type,udt_name,is_nullable,coalesce(column_default,''))) from information_schema.columns where table_schema='public'
+          union all select 'policy',tablename||'.'||policyname,md5(concat_ws('|',permissive,roles::text,cmd,coalesce(qual,''),coalesce(with_check,''))) from pg_policies where schemaname='public'
+          union all select 'rpc',p.proname||'('||pg_get_function_identity_arguments(p.oid)||')',md5(concat_ws('|',pg_get_functiondef(p.oid),has_function_privilege('anon',p.oid,'EXECUTE'),has_function_privilege('authenticated',p.oid,'EXECUTE'),has_function_privilege('service_role',p.oid,'EXECUTE'))) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prokind='f'
+          union all select 'constraint',c.relname||'.'||k.conname,md5(pg_get_constraintdef(k.oid,true)) from pg_constraint k join pg_class c on c.oid=k.conrelid join pg_namespace n on n.oid=c.relnamespace where n.nspname='public'
+          union all select 'index',tablename||'.'||indexname,md5(indexdef) from pg_indexes where schemaname='public'
+          ) select 'R03_OBJECT='||jsonb_build_object('kind',kind,'key',key,'fingerprint',fingerprint)::text from inventory order by kind,key;
+          SQL
+      - name: Stop local disposable stack only
+        if: always()
+        run: |
+          if test -x apps/marketing-os/node_modules/.bin/supabase && test "${REPLAY_DIR:-}" = "$RUNNER_TEMP/ceo-pg17-marketing" && test -f "$REPLAY_DIR/supabase/config.toml"; then
+            (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" stop --no-backup)
+          fi
