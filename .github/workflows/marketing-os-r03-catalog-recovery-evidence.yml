@@ -115,7 +115,7 @@ jobs:
           dst="supabase_db_ceo-pg17-recovery"
           test "$(docker exec "$dst" psql -U postgres -d postgres -Atc 'show server_version_num' | cut -c1-2)" = 17
           test "$(docker exec "$dst" psql -U postgres -d postgres -Atc "select count(*) from auth.users where email like 'release-security-%@example.test'")" = 0
-          docker exec -i "$dst" pg_restore -U postgres -d postgres --data-only --disable-triggers --exit-on-error < "$RUNNER_TEMP/r03-fixture.dump"
+          docker exec -i "$dst" pg_restore -U postgres -d postgres --data-only --single-transaction --exit-on-error < "$RUNNER_TEMP/r03-fixture.dump"
           docker exec -i "$dst" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 < "$digest_sql" > "$RUNNER_TEMP/r03-after.tsv"
           diff -u "$RUNNER_TEMP/r03-before.tsv" "$RUNNER_TEMP/r03-after.tsv"
           echo 'LOCAL_SYNTHETIC_FIXTURE_RESTORE=PASS (6 selected tables; NOT hosted backup/restore)'
