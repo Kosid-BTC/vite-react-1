@@ -214,3 +214,7 @@ Do not start a later phase until the prior phase acceptance criteria pass.
 - Do not use service-role to bypass normal user CRUD.
 - Provider callbacks, usage metering, protected analytics and secrets are server-only.
 - Do not weaken RLS to make UI code pass.
+
+
+## BTC-SALES-001 — Revenue execution and qualification
+For any user-approved sales target or launch, read `.agents/skills/btc-sales-autopilot/SKILL.md` before changing checkout, delivery, marketing campaigns, or revenue reporting. Treat it as an operating procedure, not proof of training. Before a sales agent is authorized for live actions, record agent ID, runtime, skill version, scope, scenario results (wrong account/amount/mode; signature; duplicate; unauthorized buyer; refund; target calculation; budget cap), independent reviewer, deployment SHA and actual evidence. Synthetic training results are never real sales. New agents follow the same onboarding gate. Existing project security, release and approval controls remain mandatory.
