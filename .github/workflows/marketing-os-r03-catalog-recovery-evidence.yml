@@ -1,0 +1,166 @@
+name: R03 exact checkout - catalog and synthetic recovery drill
+on:
+  push:
+    branches:
+      - ops/marketing-os-r03-acceptance-evidence-20261222
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 12447b5a0f673bafacff2b94f5bf957f435d4c4a
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact SHA and stage isolated Marketing stream
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "12447b5a0f673bafacff2b94f5bf957f435d4c4a"
+          test ! -e supabase/.temp/project-ref
+          stage="$RUNNER_TEMP/ceo-pg17-marketing"
+          python3 apps/marketing-os/scripts/stage-pg17-replay-stream.py --sha "12447b5a0f673bafacff2b94f5bf957f435d4c4a" --stream marketing --destination "$stage"
+          echo "REPLAY_DIR=$stage" >> "$GITHUB_ENV"
+          echo "LOCAL_REPLAY_SHA=12447b5a0f673bafacff2b94f5bf957f435d4c4a"
+          echo "REPLAY_SCOPE=MARKETING_69_OF_72 (68 original + 1 additive); full-root/hosted parity remains UNVERIFIED"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked dependencies and local CLI
+        working-directory: apps/marketing-os
+        run: npm ci --no-audit --no-fund
+      - name: Verify Docker and pinned CLI
+        run: |
+          docker info
+          test "$(apps/marketing-os/node_modules/.bin/supabase --version)" = "2.116.0"
+      - name: Start disposable PG17 local Supabase
+        run: (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" start)
+      - name: Verify PostgreSQL major version and local hostname
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$( (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" status -o env) | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          case "$db" in postgresql://*@127.0.0.1:54322/*|postgresql://*@localhost:54322/*) ;; *) echo 'Local database binding not proven'; exit 1;; esac
+          version="$(psql "$db" -At -v ON_ERROR_STOP=1 -c 'show server_version_num')"
+          test "$version" -ge 170000 && test "$version" -lt 180000
+          echo "LOCAL_PG17=PASS"
+      - name: Replay isolated Marketing migrations twice on disposable local DB
+        run: |
+          set -euo pipefail
+          (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" db reset --local)
+          (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" db reset --local)
+          echo "LOCAL_MIGRATION_REPLAY=PASS stream=marketing count=69"
+      - name: Assert isolated Marketing organization catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$( (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" status -o env) | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          case "$db" in postgresql://*@127.0.0.1:54322/*|postgresql://*@localhost:54322/*) ;; *) exit 1;; esac
+          test "$(psql "$db" -At -v ON_ERROR_STOP=1 -c "select (to_regclass('public.org_members') is not null and to_regclass('public.organization_members') is null and exists(select 1 from information_schema.columns where table_schema='public' and table_name='organizations' and column_name='credits') and not exists(select 1 from information_schema.columns where table_schema='public' and table_name='organizations' and column_name='subdomain'))")" = t
+          echo "MARKETING_ORG_SCHEMA=PASS"
+      - name: Direct local authorization boundary tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$( (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" status -o env))"
+          db="$(printf '%s\n' "$status" | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          export SUPABASE_URL="$(printf '%s\n' "$status" | sed -n 's/^API_URL="\(.*\)"$/\1/p')"
+          export SUPABASE_ANON_KEY="$(printf '%s\n' "$status" | sed -n 's/^ANON_KEY="\(.*\)"$/\1/p')"
+          export SUPABASE_SERVICE_ROLE_KEY="$(printf '%s\n' "$status" | sed -n 's/^SERVICE_ROLE_KEY="\(.*\)"$/\1/p')"
+          case "$db" in postgresql://*@127.0.0.1:54322/*|postgresql://*@localhost:54322/*) ;; *) exit 1;; esac
+          case "$SUPABASE_URL" in http://127.0.0.1:54321|http://localhost:54321) ;; *) exit 1;; esac
+          test -n "$SUPABASE_ANON_KEY" && test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          echo "::add-mask::$SUPABASE_SERVICE_ROLE_KEY"
+          cd apps/marketing-os
+          npm run test:release-security-boundaries
+          echo "RELEASE_SECURITY_BOUNDARIES=PASS" >> "$GITHUB_ENV"
+      - name: Release readiness classification
+        working-directory: apps/marketing-os
+        run: npm run test:release-security
+      - name: R03 catalog fingerprint (metadata only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$( (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" status -o env) | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          case "$db" in postgresql://*@127.0.0.1:54322/*|postgresql://*@localhost:54322/*) ;; *) exit 1;; esac
+          psql "$db" -At -v ON_ERROR_STOP=1 <<'SQL'
+          select jsonb_build_object('tables',(select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in ('r','p')),'columns',(select count(*) from information_schema.columns where table_schema='public'),'policies',(select count(*) from pg_policies where schemaname='public'),'definers',(select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prosecdef),'columns_sha256',(select encode(sha256(convert_to(coalesce(string_agg(concat_ws('|',table_name,column_name,data_type,udt_name,is_nullable,coalesce(column_default,'')),E'\n' order by table_name,ordinal_position),''),'UTF8')),'hex') from information_schema.columns where table_schema='public'),'policies_sha256',(select encode(sha256(convert_to(coalesce(string_agg(concat_ws('|',tablename,policyname,permissive,roles::text,cmd,coalesce(qual,''),coalesce(with_check,'')),E'\n' order by tablename,policyname),''),'UTF8')),'hex') from pg_policies where schemaname='public'),'rpc_sha256',(select encode(sha256(convert_to(coalesce(string_agg(concat_ws('|',p.proname,pg_get_function_identity_arguments(p.oid),pg_get_functiondef(p.oid),has_function_privilege('anon',p.oid,'EXECUTE'),has_function_privilege('authenticated',p.oid,'EXECUTE'),has_function_privilege('service_role',p.oid,'EXECUTE')),E'\n' order by p.proname,pg_get_function_identity_arguments(p.oid)),''),'UTF8')),'hex') from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.prokind='f')) as catalog;
+          SQL
+      - name: Backup exact R03 synthetic fixture records then start distinct PG17 recovery stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          cli="$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase"
+          src="supabase_db_ceo-pg17-marketing"
+          test "$(docker exec "$src" psql -U postgres -d postgres -Atc 'show server_version_num' | cut -c1-2)" = 17
+          digest_sql="$RUNNER_TEMP/r03-digest.sql"
+          cat > "$digest_sql" <<'SQL'
+          select 'auth.users',count(*),encode(sha256(convert_to(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by to_jsonb(t)::text),''),'UTF8')),'hex') from auth.users t union all select 'auth.identities',count(*),encode(sha256(convert_to(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by to_jsonb(t)::text),''),'UTF8')),'hex') from auth.identities t union all select 'public.workspaces',count(*),encode(sha256(convert_to(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by to_jsonb(t)::text),''),'UTF8')),'hex') from public.workspaces t union all select 'public.workspace_members',count(*),encode(sha256(convert_to(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by to_jsonb(t)::text),''),'UTF8')),'hex') from public.workspace_members t union all select 'public.workspace_state',count(*),encode(sha256(convert_to(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by to_jsonb(t)::text),''),'UTF8')),'hex') from public.workspace_state t union all select 'public.marketing_brands',count(*),encode(sha256(convert_to(coalesce(string_agg(to_jsonb(t)::text,E'\n' order by to_jsonb(t)::text),''),'UTF8')),'hex') from public.marketing_brands t;
+          SQL
+          docker exec -i "$src" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 < "$digest_sql" > "$RUNNER_TEMP/r03-before.tsv"
+          test "$(docker exec "$src" psql -U postgres -d postgres -Atc "select count(*) from auth.users where email like 'release-security-%@example.test'")" = 2
+          docker exec "$src" pg_dump -U postgres -d postgres -Fc --data-only --table=auth.users --table=auth.identities --table=public.workspaces --table=public.workspace_members --table=public.workspace_state --table=public.marketing_brands > "$RUNNER_TEMP/r03-fixture.dump"
+          test -s "$RUNNER_TEMP/r03-fixture.dump"
+          sha256sum "$RUNNER_TEMP/r03-fixture.dump"
+          (cd "$REPLAY_DIR" && "$cli" stop --no-backup)
+          stage="$RUNNER_TEMP/ceo-pg17-recovery"
+          python3 apps/marketing-os/scripts/stage-pg17-replay-stream.py --sha 12447b5a0f673bafacff2b94f5bf957f435d4c4a --stream marketing --destination "$stage"
+          sed -i 's/^project_id = .*/project_id = "ceo-pg17-recovery"/' "$stage/supabase/config.toml"
+          grep -q '^project_id = "ceo-pg17-recovery"$' "$stage/supabase/config.toml"
+          echo "RECOVERY_DIR=$stage" >> "$GITHUB_ENV"
+          (cd "$stage" && "$cli" start)
+          dst="supabase_db_ceo-pg17-recovery"
+          test "$(docker exec "$dst" psql -U postgres -d postgres -Atc 'show server_version_num' | cut -c1-2)" = 17
+          test "$(docker exec "$dst" psql -U postgres -d postgres -Atc "select count(*) from auth.users where email like 'release-security-%@example.test'")" = 0
+          docker exec -i "$dst" pg_restore -U postgres -d postgres --data-only --disable-triggers --exit-on-error < "$RUNNER_TEMP/r03-fixture.dump"
+          docker exec -i "$dst" psql -U postgres -d postgres -At -v ON_ERROR_STOP=1 < "$digest_sql" > "$RUNNER_TEMP/r03-after.tsv"
+          diff -u "$RUNNER_TEMP/r03-before.tsv" "$RUNNER_TEMP/r03-after.tsv"
+          echo 'LOCAL_SYNTHETIC_FIXTURE_RESTORE=PASS (6 selected tables; NOT hosted backup/restore)'
+      - name: Authenticate restored synthetic owners and verify bidirectional access
+        shell: bash
+        run: |
+          set -euo pipefail
+          cli="$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase"
+          status="$( (cd "$RECOVERY_DIR" && "$cli" status -o env))"
+          export SUPABASE_URL="$(printf '%s\n' "$status" | sed -n 's/^API_URL="\(.*\)"$/\1/p')"
+          export SUPABASE_ANON_KEY="$(printf '%s\n' "$status" | sed -n 's/^ANON_KEY="\(.*\)"$/\1/p')"
+          case "$SUPABASE_URL" in http://127.0.0.1:54321|http://localhost:54321) ;; *) exit 1;; esac
+          export FIXTURE_OWNERS="$(docker exec supabase_db_ceo-pg17-recovery psql -U postgres -d postgres -Atc "select json_agg(json_build_object('email',u.email,'ws',w.id) order by u.email) from auth.users u join public.workspaces w on w.owner_id=u.id where u.email like 'release-security-%@example.test'")"
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          const owners = JSON.parse(process.env.FIXTURE_OWNERS);
+          assert.equal(owners.length, 2);
+          const base = process.env.SUPABASE_URL;
+          const key = process.env.SUPABASE_ANON_KEY;
+          for (let i=0; i<2; i++) {
+            const me=owners[i], other=owners[1-i];
+            assert.notEqual(me.ws,other.ws);
+            const auth=await fetch(base+'/auth/v1/token?grant_type=password',{method:'POST',redirect:'error',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({email:me.email,password:'Local-Release-Security-2026!'})});
+            assert.equal(auth.status,200); const {access_token}=await auth.json(); assert.ok(access_token);
+            for (const [ws, expected] of [[me.ws,200],[other.ws,403]]) {
+              const res=await fetch(base+'/rest/v1/rpc/list_members',{method:'POST',redirect:'error',headers:{apikey:key,Authorization:'Bearer '+access_token,'Content-Type':'application/json'},body:JSON.stringify({p_workspace:ws})});
+              assert.equal(res.status,expected);
+              const data=await res.json();
+              if (expected===403) assert.equal(data.code,'42501');
+              else assert.ok(Array.isArray(data)&&data.length>0);
+            }
+          }
+          console.log('RESTORED_SYNTHETIC_OWNER_JWT_BIDIRECTIONAL=PASS');
+          JS
+      - name: Remove disposable recovery stack and local dumps
+        if: always()
+        shell: bash
+        run: |
+          if test "${RECOVERY_DIR:-}" = "$RUNNER_TEMP/ceo-pg17-recovery" && test -f "$RECOVERY_DIR/supabase/config.toml"; then
+            (cd "$RECOVERY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" stop --no-backup)
+          fi
+          rm -f "$RUNNER_TEMP/r03-fixture.dump" "$RUNNER_TEMP/r03-before.tsv" "$RUNNER_TEMP/r03-after.tsv" "$RUNNER_TEMP/r03-digest.sql"
+      - name: Stop local disposable stack only
+        if: always()
+        run: |
+          if test -x apps/marketing-os/node_modules/.bin/supabase && test "${REPLAY_DIR:-}" = "$RUNNER_TEMP/ceo-pg17-marketing" && test -f "$REPLAY_DIR/supabase/config.toml"; then
+            (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" stop --no-backup)
+          fi
