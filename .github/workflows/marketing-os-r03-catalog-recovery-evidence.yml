@@ -23,6 +23,8 @@ jobs:
           test ! -e supabase/.temp/project-ref
           stage="$RUNNER_TEMP/ceo-pg17-marketing"
           python3 apps/marketing-os/scripts/stage-pg17-replay-stream.py --sha "12447b5a0f673bafacff2b94f5bf957f435d4c4a" --stream marketing --destination "$stage"
+          mail_port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+          printf '\n[inbucket]\nport = %s\n' "$mail_port" >> "$stage/supabase/config.toml"
           echo "REPLAY_DIR=$stage" >> "$GITHUB_ENV"
           echo "LOCAL_REPLAY_SHA=12447b5a0f673bafacff2b94f5bf957f435d4c4a"
           echo "REPLAY_SCOPE=MARKETING_69_OF_72 (68 original + 1 additive); full-root/hosted parity remains UNVERIFIED"
@@ -110,6 +112,8 @@ jobs:
           python3 apps/marketing-os/scripts/stage-pg17-replay-stream.py --sha 12447b5a0f673bafacff2b94f5bf957f435d4c4a --stream marketing --destination "$stage"
           sed -i 's/^project_id = .*/project_id = "ceo-pg17-recovery"/' "$stage/supabase/config.toml"
           grep -q '^project_id = "ceo-pg17-recovery"$' "$stage/supabase/config.toml"
+          mail_port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1]); s.close()')"
+          printf '\n[inbucket]\nport = %s\n' "$mail_port" >> "$stage/supabase/config.toml"
           echo "RECOVERY_DIR=$stage" >> "$GITHUB_ENV"
           (cd "$stage" && "$cli" start)
           dst="supabase_db_ceo-pg17-recovery"
