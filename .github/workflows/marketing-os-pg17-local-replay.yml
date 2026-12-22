@@ -1,0 +1,136 @@
+name: Marketing OS PG17 Local Migration Replay
+on:
+  push:
+    branches:
+      - fix/marketing-os-legacy-migration-recovery-20261221
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Assert exact SHA and stage isolated Marketing stream
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e supabase/.temp/project-ref
+          stage="$RUNNER_TEMP/ceo-pg17-marketing"
+          python3 apps/marketing-os/scripts/stage-pg17-replay-stream.py --sha "$GITHUB_SHA" --stream marketing --destination "$stage"
+          echo "REPLAY_DIR=$stage" >> "$GITHUB_ENV"
+          echo "LOCAL_REPLAY_SHA=$GITHUB_SHA"
+          echo "REPLAY_SCOPE=MARKETING_69_OF_72 (68 original + 1 additive); full-root/hosted parity remains UNVERIFIED"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked dependencies and local CLI
+        working-directory: apps/marketing-os
+        run: npm ci --no-audit --no-fund
+      - name: Verify Docker and pinned CLI
+        run: |
+          docker info
+          test "$(apps/marketing-os/node_modules/.bin/supabase --version)" = "2.116.0"
+      - name: Start disposable PG17 local Supabase
+        run: (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" start)
+      - name: Verify PostgreSQL major version and local hostname
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$( (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" status -o env) | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          case "$db" in postgresql://*@127.0.0.1:54322/*|postgresql://*@localhost:54322/*) ;; *) echo 'Local database binding not proven'; exit 1;; esac
+          version="$(psql "$db" -At -v ON_ERROR_STOP=1 -c 'show server_version_num')"
+          test "$version" -ge 170000 && test "$version" -lt 180000
+          echo "LOCAL_PG17=PASS"
+      - name: Replay isolated Marketing migrations twice on disposable local DB
+        run: |
+          set -euo pipefail
+          (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" db reset --local)
+          (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" db reset --local)
+          echo "LOCAL_MIGRATION_REPLAY=PASS stream=marketing count=69"
+      - name: Assert isolated Marketing organization catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$( (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" status -o env) | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          case "$db" in postgresql://*@127.0.0.1:54322/*|postgresql://*@localhost:54322/*) ;; *) exit 1;; esac
+          test "$(psql "$db" -At -v ON_ERROR_STOP=1 -c "select (to_regclass('public.org_members') is not null and to_regclass('public.organization_members') is null and exists(select 1 from information_schema.columns where table_schema='public' and table_name='organizations' and column_name='credits') and not exists(select 1 from information_schema.columns where table_schema='public' and table_name='organizations' and column_name='subdomain'))")" = t
+          echo "MARKETING_ORG_SCHEMA=PASS"
+      - name: Direct local authorization boundary tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="$( (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" status -o env))"
+          db="$(printf '%s\n' "$status" | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          export SUPABASE_URL="$(printf '%s\n' "$status" | sed -n 's/^API_URL="\(.*\)"$/\1/p')"
+          export SUPABASE_ANON_KEY="$(printf '%s\n' "$status" | sed -n 's/^ANON_KEY="\(.*\)"$/\1/p')"
+          export SUPABASE_SERVICE_ROLE_KEY="$(printf '%s\n' "$status" | sed -n 's/^SERVICE_ROLE_KEY="\(.*\)"$/\1/p')"
+          case "$db" in postgresql://*@127.0.0.1:54322/*|postgresql://*@localhost:54322/*) ;; *) exit 1;; esac
+          case "$SUPABASE_URL" in http://127.0.0.1:54321|http://localhost:54321) ;; *) exit 1;; esac
+          test -n "$SUPABASE_ANON_KEY" && test -n "$SUPABASE_SERVICE_ROLE_KEY"
+          echo "::add-mask::$SUPABASE_SERVICE_ROLE_KEY"
+          cd apps/marketing-os
+          npm run test:release-security-boundaries
+          echo "RELEASE_SECURITY_BOUNDARIES=PASS" >> "$GITHUB_ENV"
+      - name: Release readiness classification
+        working-directory: apps/marketing-os
+        run: npm run test:release-security
+      - name: Stop local disposable stack only
+        if: always()
+        run: |
+          if test -x apps/marketing-os/node_modules/.bin/supabase && test "${REPLAY_DIR:-}" = "$RUNNER_TEMP/ceo-pg17-marketing" && test -f "$REPLAY_DIR/supabase/config.toml"; then
+            (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" stop --no-backup)
+          fi
+
+  tis-isolated-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Stage exact TIS stream in independent runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e supabase/.temp/project-ref
+          stage="$RUNNER_TEMP/ceo-pg17-tis"
+          python3 apps/marketing-os/scripts/stage-pg17-replay-stream.py --sha "$GITHUB_SHA" --stream tis --destination "$stage"
+          echo "REPLAY_DIR=$stage" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Install locked dependencies and local CLI
+        working-directory: apps/marketing-os
+        run: npm ci --no-audit --no-fund
+      - name: TIS PG17 local replay twice and catalog check
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker info
+          cli="$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase"
+          test "$("$cli" --version)" = "2.116.0"
+          cd "$REPLAY_DIR"
+          "$cli" start
+          db="$("$cli" status -o env | sed -n 's/^DB_URL="\(.*\)"$/\1/p')"
+          case "$db" in postgresql://*@127.0.0.1:54322/*|postgresql://*@localhost:54322/*) ;; *) exit 1;; esac
+          version="$(psql "$db" -At -v ON_ERROR_STOP=1 -c 'show server_version_num')"
+          test "$version" -ge 170000 && test "$version" -lt 180000
+          "$cli" db reset --local
+          "$cli" db reset --local
+          test "$(psql "$db" -At -v ON_ERROR_STOP=1 -c "select (to_regclass('public.organization_members') is not null and to_regclass('public.org_members') is null and exists(select 1 from information_schema.columns where table_schema='public' and table_name='organizations' and column_name='subdomain') and not exists(select 1 from information_schema.columns where table_schema='public' and table_name='organizations' and column_name='credits'))")" = t
+          echo "TIS_LOCAL_REPLAY=PASS (catalog only; not TIS security qualification)"
+      - name: Stop isolated TIS stack only
+        if: always()
+        shell: bash
+        run: |
+          if test -x apps/marketing-os/node_modules/.bin/supabase && test "${REPLAY_DIR:-}" = "$RUNNER_TEMP/ceo-pg17-tis" && test -f "$REPLAY_DIR/supabase/config.toml"; then
+            (cd "$REPLAY_DIR" && "$GITHUB_WORKSPACE/apps/marketing-os/node_modules/.bin/supabase" stop --no-backup)
+          fi

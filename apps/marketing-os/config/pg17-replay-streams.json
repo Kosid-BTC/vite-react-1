@@ -1,0 +1,368 @@
+{
+  "source_sha": "4a8b15001d20f3aa1bd4d1146d60b019e55d607a",
+  "classification": "development-only candidate; not hosted migration ledger parity",
+  "migrations": [
+    {
+      "file": "0001_init.sql",
+      "blob": "1ea1e3f97b3392ff74739924d10dd99db59eb7a1",
+      "stream": "marketing"
+    },
+    {
+      "file": "0002_workspaces.sql",
+      "blob": "0f77f8a56f820c11ca1ec3f643e98aa0f9ccbcbd",
+      "stream": "marketing"
+    },
+    {
+      "file": "0003_members.sql",
+      "blob": "ce048bdbe1e3e3a08400e595eba75a4c70e642f3",
+      "stream": "marketing"
+    },
+    {
+      "file": "0004_billing_cron.sql",
+      "blob": "9041c6e146e521acedc26a1270cfc763e58f9991",
+      "stream": "marketing"
+    },
+    {
+      "file": "0005_admin.sql",
+      "blob": "acec4f49af466ced66c95249235b680849227813",
+      "stream": "marketing"
+    },
+    {
+      "file": "0006_marketplace_skills.sql",
+      "blob": "683b277f127ad098bb6336f7c5837f987f56c33e",
+      "stream": "marketing"
+    },
+    {
+      "file": "0007_skill_stats.sql",
+      "blob": "e4b425e38ee1075fde9d8e2d703856e92a6e8cc5",
+      "stream": "marketing"
+    },
+    {
+      "file": "0008_weekly_report_cron.sql",
+      "blob": "41acfd9ae07d7d28a062743bdcbd76faf47bc286",
+      "stream": "marketing"
+    },
+    {
+      "file": "0009_storefronts.sql",
+      "blob": "fde4c04a99c253bf7501bc68124f6754d212c314",
+      "stream": "marketing"
+    },
+    {
+      "file": "0010_rfq_orders.sql",
+      "blob": "45f48c7c8f99a378a390eb91ab3318ece30cad5c",
+      "stream": "marketing"
+    },
+    {
+      "file": "0011_open_rfq_vp.sql",
+      "blob": "224a3f3d49c70c2da77aedc929ed6f23c12e8803",
+      "stream": "marketing"
+    },
+    {
+      "file": "0012_skill_auctions.sql",
+      "blob": "c4aaa70894e115d75c0b8e140da4bb279f826d00",
+      "stream": "marketing"
+    },
+    {
+      "file": "0013_shop_applications.sql",
+      "blob": "a5c73dafbbf12f9b401cd0cba1e981d8b5c9478e",
+      "stream": "marketing"
+    },
+    {
+      "file": "0014_storefront_ads.sql",
+      "blob": "a65716c021273a24779e4739d2da0ac61f5d0e1c",
+      "stream": "marketing"
+    },
+    {
+      "file": "0015_storefront_leads.sql",
+      "blob": "84247c6f261a1f0b8152a29da023a5b3938a4a1b",
+      "stream": "marketing"
+    },
+    {
+      "file": "0016_tis_automate.sql",
+      "blob": "6bf337db3b88d09d99d65c08cd48d3b6823e05ea",
+      "stream": "tis"
+    },
+    {
+      "file": "0017_tis_rls_fixes.sql",
+      "blob": "8934be96702c4ffec989419322c54262aee03524",
+      "stream": "tis"
+    },
+    {
+      "file": "0018_tis_write_policies_and_seed.sql",
+      "blob": "2454abdd7a82e684a3aa0137fc99b608a5eb08f1",
+      "stream": "tis"
+    },
+    {
+      "file": "0019_storefront_images.sql",
+      "blob": "d84f49228bba54a3bc13ade53b5961c42c443f0e",
+      "stream": "marketing"
+    },
+    {
+      "file": "0020_workspace_integrations.sql",
+      "blob": "027dd8f13bc49b40ed91cd16557934b8963126f5",
+      "stream": "marketing"
+    },
+    {
+      "file": "0021_daily_ceo_report_cron.sql",
+      "blob": "85bb91f63d9b1ec1b4f33e1eba7875fd17a11bd7",
+      "stream": "marketing"
+    },
+    {
+      "file": "0022_backup_cron.sql",
+      "blob": "591cab00f0b2dbfd59936e497fe3af5db78fc794",
+      "stream": "marketing"
+    },
+    {
+      "file": "0023_harden_function_grants.sql",
+      "blob": "473448df22df48bdd96281d086dabed974448c77",
+      "stream": "marketing"
+    },
+    {
+      "file": "0024_harden_skill_stats_grant.sql",
+      "blob": "9adcc129175f17a3f21ad037a9e9fd0ed6564ced",
+      "stream": "marketing"
+    },
+    {
+      "file": "0025_fix_prod_incident_grants.sql",
+      "blob": "2d33455a9a143a14cc4f3f5da1b97d12bed47c13",
+      "stream": "marketing"
+    },
+    {
+      "file": "0026_restrict_shop_images_listing.sql",
+      "blob": "cb887c31331198e182e7327bd8a80b2ab0614fb3",
+      "stream": "marketing"
+    },
+    {
+      "file": "0027_reconcile_prod_rpc_grants.sql",
+      "blob": "12dcbf1196d0d18a6cf22bbcdba8bc0fcbb13a73",
+      "stream": "marketing"
+    },
+    {
+      "file": "0028_handoff_nonces.sql",
+      "blob": "a26d765b15d8a9254184be65b6315cd19908d99c",
+      "stream": "marketing"
+    },
+    {
+      "file": "0029_reconcile_drift_functions.sql",
+      "blob": "86d77c58ce9f57f9df95ca7a0539092e969394cf",
+      "stream": "marketing"
+    },
+    {
+      "file": "0030_perf_fk_indexes.sql",
+      "blob": "307b7a6f9c5243354dab97fb649923136cca34d6",
+      "stream": "marketing"
+    },
+    {
+      "file": "0031_storefront_reviews.sql",
+      "blob": "780c1b0f897a783d08f4a18117abf19e1f8245ed",
+      "stream": "marketing"
+    },
+    {
+      "file": "0032_review_require_real_order.sql",
+      "blob": "7689e878e4c7fa85fd524d26ff6ae1b8a67e6670",
+      "stream": "marketing"
+    },
+    {
+      "file": "0033_payment_submissions.sql",
+      "blob": "c7066c410ab0a7e3e992c07891bc8f6dc2c69190",
+      "stream": "marketing"
+    },
+    {
+      "file": "0034_slip_verification.sql",
+      "blob": "c6ae2b1b2d6c80915911520bea3fdb937f1b15ee",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260816090000_init_org_rls.sql",
+      "blob": "2eb2f0192924d8d586cb01d7ee16689535da16a1",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260816090100_content.sql",
+      "blob": "492da07dfe4e55a599faa50fb31c2bb803dbc91d",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260816090200_jobs.sql",
+      "blob": "4f5d4846be1de99a4c3885fd236141ef446c59ad",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260816090300_credits_and_quota.sql",
+      "blob": "5cbf9e887140e6686dc55f4b65a704cf51123de0",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260816094000_quota_pool_and_orgs.sql",
+      "blob": "4d702ba28010f17b1cf2512b28de7e0c4cd9fa9d",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260816103000_video_assets.sql",
+      "blob": "52e69ff6dcd91827fdf2488139d1bd91a0607906",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260816104000_video_storage.sql",
+      "blob": "b41a21767924fd452bef9d84c1f00b2ab073fdd3",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260819060000_content_analytics.sql",
+      "blob": "50b7e89007ed38679692004dad1b34f9e35b25f5",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260819080000_pipeline_dashboard.sql",
+      "blob": "98dc9b9efd44336687a52a5640c96c86c8e4af70",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260819090000_channel_oauth.sql",
+      "blob": "cadb7e9e260fac0739ff329185576e929904a8f0",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260819100000_harden_function_grants.sql",
+      "blob": "c240b2cdfb94f73ea79605e2cb9c876995db8e22",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260819110000_video_format.sql",
+      "blob": "96cddd1b88e4653e466fa0be5959cd28f30d3655",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260819120000_channel_cta.sql",
+      "blob": "ac84af0e16f7aa850b90fcb9a2d50acfaad40dbc",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260819125128_video_format_feature.sql",
+      "blob": "ac83bc9544305953d6a98bfb712f7545cedd5eca",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260820095415_job_heartbeat.sql",
+      "blob": "9ce9243c7dd0430950b0a6c60e96a1261b5e543b",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260820124611_render_progress.sql",
+      "blob": "c8013a64059c76a2dd91bc9fdb7001dc1018cccf",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260821024226_script_style_proof.sql",
+      "blob": "5b2a1e6c83c059cf02dd8ad706c0557de59c23fd",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260822041655_image_source.sql",
+      "blob": "7382f171175aad522d95e068ac50578e4bf22786",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260822041830_generated_images_bucket.sql",
+      "blob": "8013fdc97432934b0072db8d2bde9739ba0aff3c",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260822060454_video_generations.sql",
+      "blob": "fe8a19cc6745ce70d60a6354173919641b1a31af",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260822075109_video_marketing.sql",
+      "blob": "9c52336682ca211d304ef6f3bf55169228b18e3e",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260822075619_video_generation_idempotency.sql",
+      "blob": "84838306275e3e5592a7bbcaf4c93162be0ea9a6",
+      "stream": "marketing"
+    },
+    {
+      "file": "202608230101_marketing_os_roles_helpers.sql",
+      "blob": "33dc1b73e65f093c07c7d037d2d45d87e9e731f6",
+      "stream": "marketing"
+    },
+    {
+      "file": "202608230102_marketing_os_strategy.sql",
+      "blob": "90548224a1f56d726de0cd97ea3b38179625d95a",
+      "stream": "marketing"
+    },
+    {
+      "file": "202608230103_marketing_os_campaign_content.sql",
+      "blob": "0ad792c4f9f34744d8f749d65b4f6b133b559632",
+      "stream": "marketing"
+    },
+    {
+      "file": "202608230104_marketing_os_approval_tracking.sql",
+      "blob": "2d8232700b30eef8ef26f4fb48262eba86dba765",
+      "stream": "marketing"
+    },
+    {
+      "file": "202608230105_marketing_os_rls.sql",
+      "blob": "2ee3ba6010ae943ad60ababc3ad8e015632d8f49",
+      "stream": "marketing"
+    },
+    {
+      "file": "202608230106_marketing_os_storage_seed.sql",
+      "blob": "90f68bdc8b5ebace06814f595018d690af47d8b6",
+      "stream": "marketing"
+    },
+    {
+      "file": "202608230107_workspace_slug.sql",
+      "blob": "a1edd366b8c579bce35b74edc1316ba0232f6a72",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260831070000_fix_invite_member_viewer_role.sql",
+      "blob": "2e20d331cedc0497712900a00303e70d47a0bc82",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260831071500_fix_create_workspace_slug.sql",
+      "blob": "c73dea3e5cb0175a27d99c001f2b00640811489b",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260901062000_marketing_evidence_persistence.sql",
+      "blob": "3219f8a16cf7494e7adf4f0013a30de511a00e72",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260904072500_release_security_reconcile.sql",
+      "blob": "e7274041baf4c7acd82c32287d0e0bb02ad45fe5",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260904074000_release_security_prod_drift_followup.sql",
+      "blob": "a83a7d3286cb615203ca3cba3fffbc6ab27787bd",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260904080500_reconcile_optional_rpc_grants.sql",
+      "blob": "6449a08108f925ef3bbea0b992f70e7b141998f2",
+      "stream": "marketing"
+    },
+    {
+      "file": "20260909062000_marketing_os_schema_contract_v5.sql",
+      "blob": "58b9efb4ef0b3b6898e89047bd04805fb17f26f0",
+      "stream": "marketing"
+    },
+    {
+      "file": "20261221071600_marketing_worker_quota_guard.sql",
+      "blob": "a0296d4f0db7a5f7cf3e416f3214fa73bbca9821",
+      "stream": "marketing"
+    }
+  ],
+  "candidate_additions": [
+    {
+      "file": "20261222003700_list_members_authorization_sqlstate.sql",
+      "blob": "22f81e041fc38ebd0636a4be4337b945b86ac05c",
+      "stream": "marketing"
+    }
+  ]
+}
