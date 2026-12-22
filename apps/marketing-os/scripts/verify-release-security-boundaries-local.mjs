@@ -185,6 +185,65 @@ for (const helper of ['can_edit_workspace', 'can_review_workspace', 'can_manage_
 const members = await rpc('list_members', { p_workspace: wsB }, tokenA);
 check(isExplicitDenial(members) || (members.response.ok && Array.isArray(members.data) && members.data.length === 0), 'cross-workspace member denial not established', { status: members.response.status, code: members.data?.code ?? null });
 
+// Positive and negative row-level tests in both independent tenant models.
+async function readRows(table, filter, token) {
+  const result = await request(`/rest/v1/${table}?${filter}`, { token });
+  check(result.response.ok && Array.isArray(result.data), `read ${table} failed`, { status: result.response.status, code: result.data?.code });
+  return result.data;
+}
+
+async function createBrand(workspaceId, token, name) {
+  // Request representation (without relying on a client-side filter).
+  const result = await fetch(`${localTarget.origin}/rest/v1/marketing_brands?select=id,workspace_id,name`, {
+    method: 'POST', redirect: 'error',
+    headers: { apikey: anonKey, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+    body: JSON.stringify({ workspace_id: workspaceId, name }),
+  });
+  return { response: result, data: await result.json() };
+}
+
+const brandA = await createBrand(wsA, tokenA, 'Local brand A');
+const brandB = await createBrand(wsB, tokenB, 'Local brand B');
+check(brandA.response.ok && brandA.data?.length === 1 && brandA.data[0].workspace_id === wsA, 'owner A own-brand insert failed');
+check(brandB.response.ok && brandB.data?.length === 1 && brandB.data[0].workspace_id === wsB, 'owner B own-brand insert failed');
+
+for (const [own, other, ownWs, otherWs, token, otherToken] of [
+  [brandA.data[0], brandB.data[0], wsA, wsB, tokenA, tokenB],
+  [brandB.data[0], brandA.data[0], wsB, wsA, tokenB, tokenA],
+]) {
+  check((await readRows('marketing_brands', `select=id&id=eq.${own.id}`, token)).length === 1, 'own brand not visible');
+  check((await readRows('marketing_brands', `select=id&id=eq.${other.id}`, token)).length === 0, 'cross-tenant brand visible');
+  await expectRejected('cross-tenant brand insert', await createBrand(otherWs, token, 'Forbidden brand'));
+  for (const method of ['PATCH', 'DELETE']) {
+    const response = await fetch(`${localTarget.origin}/rest/v1/marketing_brands?id=eq.${other.id}`, {
+      method, redirect: 'error',
+      headers: { apikey: anonKey, Authorization: `Bearer ${token}`, Prefer: 'return=representation', 'Content-Type': 'application/json' },
+      ...(method === 'PATCH' ? { body: JSON.stringify({ name: 'Forbidden edit' }) } : {}),
+    });
+    const data = await response.json();
+    check((response.ok && Array.isArray(data) && data.length === 0) || isExplicitDenial({ response, data }), `cross-tenant ${method} not denied`);
+    const unchanged = await readRows('marketing_brands', `select=id,name&id=eq.${other.id}`, otherToken);
+    check(unchanged.length === 1 && unchanged[0].name === other.name, `cross-tenant ${method} mutated other brand`);
+  }
+  check((await readRows('workspaces', `select=id&id=eq.${ownWs}`, token)).length === 1, 'owner workspace not visible');
+  check((await readRows('workspaces', `select=id&id=eq.${otherWs}`, token)).length === 0, 'cross-workspace row visible');
+}
+
+const uniqueSlug = runId.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 26);
+const orgA = await rpc('create_org', { p_name: 'Local org A', p_slug: `qa-a-${uniqueSlug}`, p_starting_credits: 0 }, tokenA);
+const orgB = await rpc('create_org', { p_name: 'Local org B', p_slug: `qa-b-${uniqueSlug}`, p_starting_credits: 0 }, tokenB);
+check(orgA.response.ok && orgA.data?.id && orgB.response.ok && orgB.data?.id && orgA.data.id !== orgB.data.id, 'organization bootstrap failed');
+for (const [own, other, user, token] of [[orgA.data, orgB.data, ownerA, tokenA], [orgB.data, orgA.data, ownerB, tokenB]]) {
+  check((await readRows('organizations', `select=id&id=eq.${own.id}`, token)).length === 1, 'own org not visible');
+  check((await readRows('organizations', `select=id&id=eq.${other.id}`, token)).length === 0, 'cross-org row visible');
+  const members = await readRows('org_members', `select=user_id,role&org_id=eq.${own.id}`, token);
+  check(members.some(m => m.user_id === user.id && m.role === 'owner'), 'organization owner membership was not established');
+  check((await readRows('org_members', `select=user_id&org_id=eq.${other.id}`, token)).length === 0, 'cross-org members visible');
+  const ownRole = await rpc('is_org_member', { p_org_id: own.id }, token);
+  const otherRole = await rpc('is_org_member', { p_org_id: other.id }, token);
+  check(ownRole.response.ok && ownRole.data === true && otherRole.response.ok && otherRole.data === false, 'org membership RPC boundary failed');
+}
+
 console.log(JSON.stringify({
   gate: 'RELEASE_SECURITY_BOUNDARIES_LOCAL',
   status: 'PASS',
@@ -204,6 +263,8 @@ console.log(JSON.stringify({
     serviceRoleRead: 'ALLOWED'
   },
   crossWorkspaceAuthorization: 'DENIED',
+  workspaceBrandRls: 'BIDIRECTIONAL_READ_INSERT_UPDATE_DELETE_PASS',
+  organizationRlsAndOwnerRpc: 'BIDIRECTIONAL_PASS',
   remoteSupabaseTouched: false,
   productionTouched: false
 }, null, 2));
