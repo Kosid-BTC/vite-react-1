@@ -119,11 +119,33 @@ for (const [fn, body] of [
   await expectRejected(`authenticated direct internal RPC ${fn}`, await rpc(fn, body, tokenA), true);
 }
 
-// Positive worker control uses an empty kind array: no job can be claimed.
+// A SQL NULL composite may be represented as null, [], or one all-null jobs row.
+const jobColumns = ['id','org_id','kind','payload','status','attempts','max_attempts','run_after','claimed_at','claimed_by','last_error','created_at','updated_at'];
+function isNoClaim(data) {
+  if (data === null) return true;
+  if (Array.isArray(data) && (data.length === 0 || (data.length === 1 && data[0] === null))) return true;
+  const row = Array.isArray(data) && data.length === 1 ? data[0] : data;
+  return row !== null && typeof row === 'object' && !Array.isArray(row)
+    && Object.keys(row).length === jobColumns.length
+    && jobColumns.every(key => Object.hasOwn(row, key) && row[key] === null);
+}
+const nullRow = Object.fromEntries(jobColumns.map(key => [key, null]));
+for (const [value, expected] of [[null,true],[[],true],[[null],true],[nullRow,true],[[nullRow],true],[{},false],[{id:null},false],[{...nullRow,id:'unexpected'},false],[[nullRow,nullRow],false],['',false]]) {
+  check(isNoClaim(value) === expected, 'claim_job no-op response classifier regression');
+}
+async function jobSnapshot() {
+  const result = await request('/rest/v1/jobs?select=id,status,attempts,claimed_at,claimed_by&order=id.asc', { token: serviceKey, apikey: serviceKey });
+  check(result.response.ok && Array.isArray(result.data), 'service job snapshot failed', {status: result.response.status,code: result.data?.code});
+  return result.data;
+}
+const jobsBefore = await jobSnapshot();
 const workerNoop = await rpc('claim_job', { p_worker_id: `service-control-${runId}`, p_kinds: [] }, serviceKey, serviceKey);
-check(workerNoop.response.ok && workerNoop.data === null, 'service-only claim_job positive no-op control failed', {
+check(workerNoop.response.status === 200 && isNoClaim(workerNoop.data), 'service-only claim_job positive no-op control failed', {
   status: workerNoop.response.status, code: workerNoop.data?.code ?? null,
+  shape: Array.isArray(workerNoop.data) ? `array:${workerNoop.data.length}` : typeof workerNoop.data,
+  keys: Object.keys(Array.isArray(workerNoop.data) ? workerNoop.data[0] ?? {} : workerNoop.data ?? {}),
 });
+check(JSON.stringify(await jobSnapshot()) === JSON.stringify(jobsBefore), 'empty kind claim changed job state');
 
 // All eight service-only business RPCs must reject both anonymous and authenticated clients.
 // This verifier is local-only; use no-op/invalid arguments and an absent fixture ID.
@@ -232,8 +254,14 @@ for (const [own, other, ownWs, otherWs, token, otherToken] of [
 const uniqueSlug = runId.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 26);
 const orgA = await rpc('create_org', { p_name: 'Local org A', p_slug: `qa-a-${uniqueSlug}`, p_starting_credits: 0 }, tokenA);
 const orgB = await rpc('create_org', { p_name: 'Local org B', p_slug: `qa-b-${uniqueSlug}`, p_starting_credits: 0 }, tokenB);
-check(orgA.response.ok && orgA.data?.id && orgB.response.ok && orgB.data?.id && orgA.data.id !== orgB.data.id, 'organization bootstrap failed');
-for (const [own, other, user, token] of [[orgA.data, orgB.data, ownerA, tokenA], [orgB.data, orgA.data, ownerB, tokenB]]) {
+function singleComposite(data) {
+  const row = Array.isArray(data) && data.length === 1 ? data[0] : data;
+  return row && typeof row === 'object' && !Array.isArray(row) ? row : null;
+}
+const orgRowA = singleComposite(orgA.data);
+const orgRowB = singleComposite(orgB.data);
+check(orgA.response.ok && orgRowA?.id && orgB.response.ok && orgRowB?.id && orgRowA.id !== orgRowB.id, 'organization bootstrap failed');
+for (const [own, other, user, token] of [[orgRowA, orgRowB, ownerA, tokenA], [orgRowB, orgRowA, ownerB, tokenB]]) {
   check((await readRows('organizations', `select=id&id=eq.${own.id}`, token)).length === 1, 'own org not visible');
   check((await readRows('organizations', `select=id&id=eq.${other.id}`, token)).length === 0, 'cross-org row visible');
   const members = await readRows('org_members', `select=user_id,role&org_id=eq.${own.id}`, token);
@@ -243,6 +271,24 @@ for (const [own, other, user, token] of [[orgA.data, orgB.data, ownerA, tokenA],
   const otherRole = await rpc('is_org_member', { p_org_id: other.id }, token);
   check(ownRole.response.ok && ownRole.data === true && otherRole.response.ok && otherRole.data === false, 'org membership RPC boundary failed');
 }
+
+// Actual service-only positive: claim exactly one disposable fixture and verify persisted state.
+const fixtureJobId = crypto.randomUUID();
+const fixtureKind = `local-security-fixture-${runId}`;
+const seededJob = await request('/rest/v1/jobs', {
+  method: 'POST', token: serviceKey, apikey: serviceKey,
+  body: {id: fixtureJobId, org_id: orgRowA.id, kind: fixtureKind, status: 'queued'},
+});
+check(seededJob.response.ok, 'service job fixture insert failed', {status: seededJob.response.status,code: seededJob.data?.code});
+const fixtureWorker = `local-fixture-worker-${runId}`;
+const claimed = await rpc('claim_job', {p_worker_id: fixtureWorker,p_kinds:[fixtureKind]}, serviceKey, serviceKey);
+const claimedRow = singleComposite(claimed.data);
+check(claimed.response.ok && claimedRow?.id === fixtureJobId && claimedRow.status === 'claimed' && claimedRow.attempts === 1 && claimedRow.claimed_by === fixtureWorker, 'actual worker claim control failed');
+const persisted = (await jobSnapshot()).filter(row => row.id === fixtureJobId);
+check(persisted.length === 1 && persisted[0].status === 'claimed' && persisted[0].attempts === 1 && persisted[0].claimed_by === fixtureWorker, 'actual worker claim not persisted');
+const completed = await rpc('complete_job', {p_job_id:fixtureJobId,p_ok:true},serviceKey,serviceKey);
+check(completed.response.ok && singleComposite(completed.data)?.id === fixtureJobId && singleComposite(completed.data)?.status === 'done', 'actual worker completion failed');
+check((await jobSnapshot()).some(row => row.id === fixtureJobId && row.status === 'done'), 'worker completion not persisted');
 
 console.log(JSON.stringify({
   gate: 'RELEASE_SECURITY_BOUNDARIES_LOCAL',
@@ -255,6 +301,7 @@ console.log(JSON.stringify({
   authenticatedServiceOnlyRpcInvocation: 'DENIED',
   serviceOnlyRpcDenialCoverage: serviceOnlyCalls.map(([fn]) => fn),
   serviceClaimJobNoopControl: 'PASS',
+  serviceJobClaimAndCompletionControl: 'PASS',
   invalidQuotaInputDenials: invalidQuotaCalls.length,
   invalidQuotaLedgerUnchanged: true,
   youtubeBackendOnlyAccess: {
