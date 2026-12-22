@@ -357,5 +357,12 @@
       "blob": "a0296d4f0db7a5f7cf3e416f3214fa73bbca9821",
       "stream": "marketing"
     }
+  ],
+  "candidate_additions": [
+    {
+      "file": "20261222003700_list_members_authorization_sqlstate.sql",
+      "blob": "22f81e041fc38ebd0636a4be4337b945b86ac05c",
+      "stream": "marketing"
+    }
   ]
 }

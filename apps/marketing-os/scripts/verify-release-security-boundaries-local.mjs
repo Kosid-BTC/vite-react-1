@@ -204,8 +204,12 @@ for (const helper of ['can_edit_workspace', 'can_review_workspace', 'can_manage_
   const result = await rpc(helper, { p_workspace: wsB }, tokenA);
   check(result.response.ok && result.data === false, `${helper} granted cross-workspace access`, result.data);
 }
-const members = await rpc('list_members', { p_workspace: wsB }, tokenA);
-check(isExplicitDenial(members) || (members.response.ok && Array.isArray(members.data) && members.data.length === 0), 'cross-workspace member denial not established', { status: members.response.status, code: members.data?.code ?? null });
+for (const [ownWs, otherWs, owner, token] of [[wsA,wsB,ownerA,tokenA],[wsB,wsA,ownerB,tokenB]]) {
+  const ownMembers = await rpc('list_members', {p_workspace:ownWs}, token);
+  check(ownMembers.response.ok && Array.isArray(ownMembers.data) && ownMembers.data.some(m => m.user_id === owner.id && m.role === 'owner'), 'own workspace member listing failed');
+  const otherMembers = await rpc('list_members', {p_workspace:otherWs}, token);
+  await expectRejected('cross-workspace list_members explicit SQLSTATE 42501', otherMembers);
+}
 
 // Positive and negative row-level tests in both independent tenant models.
 async function readRows(table, filter, token) {
